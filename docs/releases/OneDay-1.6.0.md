@@ -4,7 +4,7 @@ Prepared on **2026-10-27**. Implementation and local browser acceptance are comp
 
 - Baseline: `4e45cec1f44028c9e61d9d765b301dd4e4a41dfb` (1.5.0).
 - Existing project: `[redacted-site-id]`.
-- Existing URL: [[redacted-site-url]
+- Existing URL: [redacted-site-url].
 - Preserve the existing project, URL, and **owner-private** audience when publishing. This note does not establish a deployed version or deployment result.
 
 ## Delivered behavior

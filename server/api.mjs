@@ -523,7 +523,7 @@ async function backup(DB, owner) {
   ]);
   const tables = Object.fromEntries(TABLES.map(table => [table, []]));
   for (const row of rows.results) if (Object.hasOwn(tables, row.table_name)) tables[row.table_name].push(record(row));
-  return json({ app: 'OneDay', edition: 'Sites', version: '1.9.0', exportedAt: new Date().toISOString(),
+  return json({ app: 'OneDay', edition: 'Sites', version: '1.10.1', exportedAt: new Date().toISOString(),
     revision: String(revision.results[0]?.revision ?? 0), tables,
     attachments: files.results.map(file => ({ id: file.file_id, name: file.name, size: Number(file.size), type: file.type, url: `/api/oneday/files/${encodeURIComponent(file.file_id)}` })),
     attachmentBytesIncluded: false, attachmentNotice: '此 JSON 包含附件清单与受保护地址；附件原始字节需另行下载保存。',
@@ -540,7 +540,7 @@ export async function handleOneDay(request, env) {
       const schema = await env.DB.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('oneday_records', 'oneday_receipts', 'oneday_revisions', 'oneday_files')").first();
       if (Number(schema?.count) !== 4) fail(503, 'SCHEMA_UNAVAILABLE', '云端数据库结构尚未就绪。');
       await env.BUCKET.list({ limit: 1 });
-      return json({ ok: true, database: true, files: true, version: '1.9.0' });
+      return json({ ok: true, database: true, files: true, version: '1.10.1' });
     }
     const owner = identity(request);
     protectMutation(request);

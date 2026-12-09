@@ -12,9 +12,9 @@ def script(path):
 def build():
     text = (SRC / 'shell.html').read_text()
     chunks = {
-        '/*__LITE_CSS__*/': '\n'.join((SRC / name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css')),
+        '/*__LITE_CSS__*/': '\n'.join((SRC / name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css')),
         '/*__SHARED_CORE__*/': script(ROOT / 'src/core.js'),
-        '/*__LITE_CORE__*/': script(SRC / 'core.js'),
+        '/*__LITE_CORE__*/': script(SRC / 'core.js')+'\n'+script(SRC / 'diagram-core.js')+'\n'+script(SRC / 'diagram-tasks.js'),
         '/*__LITE_STORE__*/': script(SRC / 'store.js'),
         '/*__LITE_ATTACHMENTS__*/': script(SRC / 'attachments.js'),
         '/*__LITE_EDITOR__*/': script(SRC / 'editor.js'),
@@ -22,7 +22,7 @@ def build():
         '/*__LITE_UI__*/': script(SRC / 'ui.js')+'\n'+script(SRC / 'appearance.js')+'\n'+script(SRC / 'fullscreen.js'),
         '/*__LITE_VIEWS__*/': script(SRC / 'views.js')+'\n'+script(SRC / 'reports.js')+'\n'+script(SRC / 'calendar.js')+'\n'+script(SRC / 'navigation.js'),
         '/*__LITE_BOARD__*/': script(SRC / 'board.js'),
-        '/*__LITE_DIALOGS__*/': script(SRC / 'dialogs.js')+'\n'+script(SRC / 'panels.js')+'\n'+script(SRC / 'cloud-ui.js'),
+        '/*__LITE_DIALOGS__*/': script(SRC / 'dialogs.js')+'\n'+script(SRC / 'panels.js')+'\n'+script(SRC / 'cloud-ui.js')+'\n'+script(SRC / 'diagrams.js'),
         '/*__LITE_TIMELINE__*/': script(SRC / 'gestures.js')+'\n'+script(SRC / 'timeline.js'),
         '/*__LITE_APP__*/': script(SRC / 'app.js'),
     }

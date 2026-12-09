@@ -7,9 +7,9 @@ def script(path):
  return path.read_text().replace('</script','<\\/script')
 text=(S/'shell.html').read_text()
 for marker,content in {
- '/*__LITE_CSS__*/':'\n'.join((S/name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css')),
+ '/*__LITE_CSS__*/':'\n'.join((S/name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css')),
  '/*__SHARED_CORE__*/':script(R/'src/core.js'),
- '/*__LITE_CORE__*/':script(S/'core.js'),
+ '/*__LITE_CORE__*/':script(S/'core.js')+'\n'+script(S/'diagram-core.js')+'\n'+script(S/'diagram-tasks.js'),
  '/*__LITE_STORE__*/':script(S/'store.js'),
  '/*__LITE_ATTACHMENTS__*/':script(S/'attachments.js'),
  '/*__LITE_EDITOR__*/':script(S/'editor.js'),
@@ -17,7 +17,7 @@ for marker,content in {
  '/*__LITE_UI__*/':script(S/'ui.js')+'\n'+script(S/'appearance.js')+'\n'+script(S/'fullscreen.js'),
  '/*__LITE_VIEWS__*/':script(S/'views.js')+'\n'+script(S/'reports.js')+'\n'+script(S/'calendar.js')+'\n'+script(S/'navigation.js'),
  '/*__LITE_BOARD__*/':script(S/'board.js'),
- '/*__LITE_DIALOGS__*/':script(S/'dialogs.js')+'\n'+script(S/'panels.js'),
+ '/*__LITE_DIALOGS__*/':script(S/'dialogs.js')+'\n'+script(S/'panels.js')+'\n'+script(S/'diagrams.js'),
  '/*__LITE_TIMELINE__*/':script(S/'gestures.js')+'\n'+script(S/'timeline.js'),
  '/*__LITE_APP__*/':script(S/'app.js'),
 }.items():

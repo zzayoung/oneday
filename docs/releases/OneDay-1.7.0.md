@@ -3,7 +3,7 @@
 Prepared on **2026-10-27** from `c46ee335ea06ea8d64618332ce6ac8454d9cda2d` (1.6.0 / Site version 3). This document describes the reviewed implementation; the publication receipt is recorded separately after the exact source commit is pushed.
 
 - Existing project: `[redacted-site-id]`.
-- Existing URL: [OneDay]([redacted-site-url]
+- Existing URL: [redacted-site-url].
 - Publish to the original owner-private Site, with its existing database and file bindings.
 
 ## What changed

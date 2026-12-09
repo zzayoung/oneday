@@ -5,6 +5,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { handleOneDay } from '../../server/api.mjs';
+import Diagram from '../../src/lite/diagram-core.js';
 
 // This adapter executes the production SQL in SQLite, including transactional
 // batches. It intentionally does not pretend that separate queries are atomic.
@@ -95,6 +96,43 @@ async function create(env, table = 'tasks', recordId = crypto.randomUUID(), prop
   return call(env, `/records/${table}`, { method: 'POST', body: { recordId, properties, requestId } });
 }
 
+test('a mixed diagram survives real note creation, versioned edits, reload and backup unchanged', async t => {
+  const env = setup(t), doc = Diagram.create('mindmap', '季度计划：思路与流程');
+  doc.nodes[1].shape = 'diamond';
+  doc.nodes[1].text = '是否通过？\n是 / 否 <待确认>';
+  Diagram.connect(doc, doc.nodes.at(-1).id, doc.nodes[0].id, { kind: 'flow', label: '返回 "修订"' });
+  await create(env, 'tasks', 'canvas-task', props('真实工作项'));
+  const taskNode = Diagram.addNode(doc, { nodeKind: 'task', taskId: 'canvas-task', text: '真实工作项' });
+  const repeated = Diagram.addNode(doc, { nodeKind: 'task', taskId: 'canvas-task', text: '同一任务的另一处引用' });
+  Diagram.connect(doc, doc.nodes[1].id, taskNode.id, { kind: 'condition', label: '复核通过' });
+  Diagram.connect(doc, taskNode.id, repeated.id, { kind: 'relation', label: '同一交付' });
+  Diagram.connect(doc, taskNode.id, taskNode.id, { kind: 'loop', label: '继续复核' });
+  const original = Diagram.encode(doc);
+  const made = await create(env, 'notes', 'diagram-a', {
+    '便签内容': { text: original }, '便签分类': { select: '灵感' },
+    '来源': { text: 'OneDay/diagram' }, '便签状态': { select: '未处理' },
+    '创建时间': { date: '2026-12-09T06:00:00Z' },
+  });
+  assert.equal(made.status, 201);
+  assert.equal(made.data.record['便签内容'], original);
+  const loaded = (await call(env, '/records/notes/diagram-a')).data.record;
+  assert.deepEqual(Diagram.decode(loaded['便签内容']), doc);
+  assert.equal((await call(env, '/records/notes/diagram-a', { user: 'bob' })).status, 404);
+  doc.nodes[1].x += 170;
+  doc.nodes[1].text += '\n完成复核';
+  const changed = Diagram.encode(doc);
+  const saved = await call(env, '/records/notes/diagram-a', { method: 'PATCH', body: {
+    requestId: 'diagram-save', expectedVersion: loaded._version,
+    properties: { '便签内容': { text: changed }, '更新时间': { date: '2026-12-09T06:01:00Z' } },
+  } });
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.record._version, 2);
+  const reopened = (await call(env, '/records/notes/diagram-a')).data.record;
+  assert.equal(reopened['便签内容'], changed);
+  assert.deepEqual(Diagram.decode(reopened['便签内容']), doc);
+  assert.equal((await call(env, '/backup')).data.tables.notes[0]['便签内容'], changed);
+});
+
 test('identity is mandatory on every API and session never invents a user', async t => {
   const env = setup(t);
   for (const path of ['/session', '/revision', '/records/tasks', '/files', '/files/x', '/backup']) {
@@ -114,7 +152,7 @@ test('health checks schema and R2 without returning any personal data', async t 
   await create(env, 'notes', 'secret', { '便签内容': { text: 'private content' } });
   const health = await call(env, '/health', { user: null });
   assert.equal(health.status, 200);
-  assert.deepEqual(health.data, { ok: true, database: true, files: true, version: '1.9.0' });
+  assert.deepEqual(health.data, { ok: true, database: true, files: true, version: '1.10.1' });
   assert.equal((await call({ DB: env.DB }, '/health', { user: null })).status, 503);
   assert.equal((await call(env, '/health', { method: 'POST', user: null, body: {} })).status, 401);
 });
@@ -301,7 +339,7 @@ test('import preserves all seven tables and unknown fields, skips equal records,
   const backup = (await call(env, '/backup')).data;
   assert.equal(backup.app, 'OneDay');
   assert.equal(backup.edition, 'Sites');
-  assert.equal(backup.version, '1.9.0');
+  assert.equal(backup.version, '1.10.1');
   assert.equal(Object.values(backup.tables).flat().length, 7);
   assert.equal(Object.values((await call(env, '/backup', { user: 'bob' })).data.tables).flat().length, 0);
 });

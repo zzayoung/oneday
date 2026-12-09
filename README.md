@@ -2,6 +2,18 @@
 
 **OneDay is a personal todo, calendar and notes workspace for desktop and mobile browsers.** It brings tasks, a daily timeline, notes and review into one place, with a privacy-conscious design. [中文说明](README.zh-CN.md)
 
+## 1.10.1 — unified canvas
+
+Version 1.10.1 builds on the December 9 OneDay 1.10 drawing release. A single canvas combines mind-map branches, flowchart connections and references to real OneDay tasks.
+
+- Mix topics, notes, task references, decisions, starts, ends and groups.
+- Create or link existing tasks, view their current title and status, and open the original task details.
+- Keep task data when unlinking or deleting a canvas node; show missing or recycled references explicitly.
+- Read version 1 diagrams without losing their original layout and save as version 2.
+- Keep diagram records, exports and work reports in the existing OneDay data flow.
+
+See [the release notes](docs/releases/OneDay-1.10.1.md) for behavior and verification. This public snapshot is derived from the current Site source; the older GitHub snapshot was not used as the development baseline.
+
 ## What it does
 
 - Capture and organize tasks with status, priority, dates, tags and subtasks.
@@ -37,7 +49,7 @@ Some browser and build scripts additionally require Python and browser tooling. 
 
 ## Branches and history
 
-`main` is the original OneDay interface. `test/oil-ui` is a separate visual experiment based on the same snapshot; it is not merged into main and builds a browser-local static demo. Public history starts with this reviewed snapshot; earlier private Site history is not included. Historical documents may describe earlier deployments and are not a promise of current deployment availability. Historical screenshots have been omitted from this public snapshot.
+`main` contains the OneDay 1.10.1 source with the original interface and unified canvas. `test/oil-ui` remains a separate visual experiment based on the earlier reviewed snapshot; it is not merged into main and builds a browser-local static demo. Public history starts with this reviewed snapshot; earlier private Site history is not included. Historical documents may describe earlier deployments and are not a promise of current deployment availability. Historical screenshots have been omitted from this public snapshot.
 
 ## Technology
 

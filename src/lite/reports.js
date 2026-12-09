@@ -1,8 +1,8 @@
 /* Work reviews use recorded activity, not planned dates as evidence of work. */
 (function(root,factory){
- if(typeof module==='object'&&module.exports)module.exports=factory(require('./core.js'));
- else{const reports=factory(root.OneDayLiteCore);root.OneDayLiteReports=reports;reports.attach(root.OneDayLite);}
-})(typeof window!=='undefined'?window:this,function(C){
+ if(typeof module==='object'&&module.exports)module.exports=factory(require('./core.js'),require('./diagram-core.js'),require('./diagram-tasks.js'));
+ else{const reports=factory(root.OneDayLiteCore,root.OneDayDiagramCore,root.OneDayDiagramTasks);root.OneDayLiteReports=reports;reports.attach(root.OneDayLite);}
+})(typeof window!=='undefined'?window:this,function(C,D,T){
 'use strict';
 const DAY=86400000,OFFSET=8*3600000;
 const PERIODS={week:'周报',month:'月度回顾',quarter:'季度总结',half:'半年总结',year:'年度总结',custom:'工作回顾'};
@@ -38,8 +38,9 @@ function buildReport(data,range,now=Date.now()){
  const inRange=time=>Number.isFinite(time)&&time>=range.from&&time<range.to&&time<=now;
  const notes=data.notes.map(note=>{
   const created=C.stamp(note['创建时间']),modified=C.stamp(note['更新时间']);
-  const at=Number.isFinite(modified)?modified:created;
-  return {id:C.id(note),note,taskId:note['关联任务ID']||'',body:note['便签内容']||'',category:note['便签分类']||'记录',at,date:Number.isFinite(at)?chinaDay(at):'',updated:at!==created};
+  const at=Number.isFinite(modified)?modified:created;let body=note['便签内容']||'';
+  if(D?.isDiagram(body)){try{body=D.outline(T.project(D.decode(body),data.tasks));}catch(_){body='图示内容暂时无法读取，请打开原记录核对。';}}
+  return {id:C.id(note),note,taskId:note['关联任务ID']||'',body,category:note['便签分类']||'记录',at,date:Number.isFinite(at)?chinaDay(at):'',updated:at!==created};
  }).filter(note=>inRange(note.at)).sort((a,b)=>b.at-a.at);
  const notesByTask=new Map(),tagsByTask=new Map();
  for(const note of notes)if(note.taskId){if(!notesByTask.has(note.taskId))notesByTask.set(note.taskId,[]);notesByTask.get(note.taskId).push(note);}

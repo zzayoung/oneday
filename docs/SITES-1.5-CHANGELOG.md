@@ -1,6 +1,6 @@
 # OneDay Lite 1.5 · Schedule and mobile interaction
 
-An incremental release of the existing private OneDay Site at `[redacted-site-url] continuing the original Tasks / + / Notes workflow.
+An incremental release of the existing private OneDay Site at `[redacted-site-url]`, continuing the original Tasks / + / Notes workflow.
 
 ## Scheduling
 
