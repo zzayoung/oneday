@@ -40,6 +40,18 @@ function normalize(raw){
   if(raw.version===2&&kind!=='task'&&n.taskId!=null)throw Error('只有任务节点可以引用任务');
   const node={id,kind,text:content,x:number(n.x,-1000000,1000000,'节点横坐标'),y:number(n.y,-1000000,1000000,'节点纵坐标'),width:number(n.width,40,1600,'节点宽度'),height:number(n.height,32,1600,'节点高度'),shape:n.shape,color:n.color,collapsed:n.collapsed??false};
   if(kind==='task')node.taskId=identifier(n.taskId);
+  if(n.people!==undefined){
+   if(!Array.isArray(n.people)||n.people.length>12)throw Error('每个节点最多标注 12 位相关方');
+   const people=[...new Set(n.people.map(value=>text(value,50,'相关方').trim()).filter(Boolean))];
+   if(people.length)node.people=people;
+  }
+  if(n.when!==undefined){
+   const when=text(n.when,16,'时间点');
+   if(!/^\d{4}-\d{2}-\d{2}(T([01]\d|2[0-3]):[0-5]\d)?$/.test(when)||
+      !Number.isFinite(Date.parse(when.slice(0,10)))||
+      new Date(when.slice(0,10)).toISOString().slice(0,10)!==when.slice(0,10))throw Error('时间点无效');
+   node.when=when;
+  }
   return node;
  });
  const edges=raw.edges.map(e=>{

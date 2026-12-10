@@ -204,3 +204,32 @@
  .diagram-return{font-size:13px;padding:5px;gap:3px;margin-left:0}
  .diagram-dialog .diagram-save-state{font-size:12px}
 }
+
+.diagram-drop{position:absolute;z-index:17;width:270px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.diagram-drop[hidden],.diagram-map[hidden],.diagram-connection-preview[hidden]{display:none}
+.diagram-drop strong{display:block;margin-bottom:8px}
+.diagram-drop>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.diagram-drop .button{min-height:44px}
+.diagram-map{position:absolute;z-index:8;top:12px;right:12px;width:172px;height:112px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow)}
+.diagram-map svg{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+.diagram-map svg:active{cursor:grabbing}
+.diagram-map path{fill:none;stroke:var(--line2);stroke-width:1;vector-effect:non-scaling-stroke}
+.diagram-map-viewport{fill:#3977e226;stroke:#3977e2;stroke-width:2;vector-effect:non-scaling-stroke}
+.diagram-node:has(.diagram-node-marks):not(.kind-task){flex-direction:column;gap:4px}
+.diagram-node-marks{position:relative;display:grid;gap:2px;max-width:100%;font-size:12px;line-height:1.25;pointer-events:none;text-align:center}
+.diagram-node-marks>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kind-task .diagram-node-marks{align-self:flex-start;text-align:left}
+.diagram-properties [data-diagram-action="people"] span,.diagram-properties [data-diagram-action="when"] span{display:inline}
+[data-canvas-schedule-conflict]:not([hidden]){position:absolute;z-index:32;inset:auto 12px 12px;background:var(--surface);border-radius:12px;box-shadow:var(--shadow)}
+@media(max-width:700px){
+ .diagram-drop{inset:auto 8px calc(12px + env(safe-area-inset-bottom))!important;width:auto}
+ .diagram-drop>div{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .diagram-map{width:132px;height:90px;top:8px;right:8px}
+ .diagram-properties [data-diagram-action="people"],.diagram-properties [data-diagram-action="when"]{min-height:44px;padding-inline:8px}
+}
+@media(pointer:coarse){
+ .diagram-node.selected .diagram-port.port-right{
+  width:44px;height:44px;left:100%;right:auto;top:50%;transform:translate(-50%,-50%) scale(var(--diagram-inverse-zoom,1));z-index:6
+ }
+ .diagram-node.selected .diagram-port.port-right i{width:22px;height:22px;background:#3977e2;border:3px solid var(--surface);box-shadow:0 0 0 1px #3977e2}
+}

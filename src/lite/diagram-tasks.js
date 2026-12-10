@@ -34,14 +34,14 @@ function createBridge({store,changeStatus}){
   const task=current(node);if(!task)return;
   node.text=task.title;node.kind='note';delete node.taskId;
  }
- function createFromNode(node){
+ function createFromNode(node,parent){
   if(node.kind==='task')return Promise.resolve().then(()=>available(current(node)));
   let attempt=creations.get(node.id);
   if(attempt?.complete)return Promise.resolve().then(()=>available(current({kind:'task',taskId:attempt.taskId,text:node.text})));
   if(attempt?.flight)return attempt.flight;
   if(!attempt){
    if(!node.text.trim())return Promise.reject(Error('先写下任务内容。'));
-   attempt={intent:{title:C.taskTitle(node.text),body:node.text},flight:null,taskId:'',base:null,update:null,complete:false};creations.set(node.id,attempt);
+   attempt={intent:{title:C.taskTitle(node.text),body:node.text,...(parent?{parent}:{})},flight:null,taskId:'',base:null,update:null,complete:false};creations.set(node.id,attempt);
   }
   // The original intent survives a network retry, matching the cloud bridge's pending request.
   // A second click shares this flight instead of adding the same node as another task.

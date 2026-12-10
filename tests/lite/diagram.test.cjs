@@ -181,3 +181,15 @@ test('future marked diagrams and malformed legacy nodes fail clearly rather than
  A.equal(D.isDiagram('<!--oneday-diagram:99-->\n{}'),true);A.throws(()=>D.decode('<!--oneday-diagram:99-->\n{}'),/版本/);
  const legacy=D.create('flowchart');legacy.version=1;legacy.nodes[0].text=null;A.throws(()=>D.normalize(legacy),/节点文字/);
 });
+
+test('node annotations survive reopening and reject invalid dates',()=>{
+ const doc=D.create('mindmap');
+ const node=doc.nodes[0];
+ node.people=['林','周'];
+ node.when='2026-12-11T15:00';
+ const reopened=D.decode(D.encode(doc));
+ A.deepEqual(reopened.nodes[0].people,['林','周']);
+ A.equal(reopened.nodes[0].when,'2026-12-11T15:00');
+ node.when='2026-02-30';
+ A.throws(()=>D.decode(D.encode(doc)),/时间点无效/);
+});
