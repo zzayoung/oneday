@@ -19,6 +19,18 @@
  function lunar(date,formatter){if(!valid(date))return '';try{if(arguments.length<2)formatter=new Intl.DateTimeFormat('zh-CN-u-ca-chinese',{month:'long',day:'numeric',timeZone:'Asia/Shanghai'});if(!formatter||typeof formatter.formatToParts!=='function'||(typeof formatter.resolvedOptions==='function'&&formatter.resolvedOptions().calendar!=='chinese'))return '';const parts=formatter.formatToParts(new Date(date+'T04:00:00Z')),month=parts.find(p=>p.type==='month'),day=parts.find(p=>p.type==='day'),n=Number(day&&day.value);if(!month||!Number.isInteger(n)||n<1||n>30)return '';if(n===1)return month.value;const names=['','初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'];return names[n];}catch(e){return '';}}
  function compactMarker(kind){return {holiday:'休',workday:'班',weekend:'周',leave:'假',custom:'标'}[kind]||'';}
  function weekWeights(days,today){const row=Math.floor(days.indexOf(today)/7);return Array.from({length:Math.ceil(days.length/7)},(_,i)=>i===row?'minmax(76px,1.14fr)':'minmax(68px,1fr)').join(' ');}
+ function weatherParticles(weather){
+  const kinds=weather==='雨雪'?['rain','snow']:weather==='下雪'?['snow']:weather==='下雨'?['rain']:[];
+  if(!kinds.length)return '';
+  const count=kinds.length===2?8:6;
+  const particles=Array.from({length:count},(_,i)=>{
+   const kind=kinds[i%kinds.length],snow=kind==='snow',speed=snow?3.6+Math.random()*2.5:0.9+Math.random()*0.8;
+   const x=(i+0.2+Math.random()*0.6)*100/count,size=snow?4+Math.random()*3:7+Math.random()*7;
+   const drift=snow?Math.random()*16-8:3+Math.random()*6,phase=Math.random();
+   return '<i class="calendar-particle '+kind+'" style="--start:'+x.toFixed(2)+'%;--fall:'+speed.toFixed(2)+'s;--delay:'+(-speed*phase).toFixed(2)+'s;--size:'+size.toFixed(1)+'px;--drift:'+drift.toFixed(1)+'px;--rest:'+(14+phase*72).toFixed(1)+'%;--opacity:'+(0.38+Math.random()*0.34).toFixed(2)+'"></i>';
+  }).join('');
+  return '<div class="calendar-weather" aria-hidden="true">'+particles+'</div>';
+ }
  function install(L){const C=L.C,E=C.esc;
   L.renderCalendar=function(rows){const ds=L.UI.date,today=C.localDay(),days=C.monthDays(ds),weights=weekWeights(days,today),currentWeek=Math.floor(days.indexOf(today)/7),dow=['一','二','三','四','五','六','日'];
    const planning=L.dayPlanningEnabled?.();
@@ -26,16 +38,16 @@
    if(days.at(-1).slice(0,7)!==days[0].slice(0,7))L.loadCalendarWeather?.(ds);
    if(days.at(-1).slice(0,7)!==ds.slice(0,7))L.loadCalendarWeather?.(days.at(-1));
    const cells=days.map((date,index)=>{const start=new Date(date+'T00:00:00').getTime(),end=new Date(C.plusDays(date,1)+'T00:00:00').getTime(),sum=C.summary(L.tasks(),L.store.data.logs,Date.now(),[start,end]),ms=sum.unique,pct=Math.max(0,Math.min(100,ms/(8*60*60*1000)*100)),timed=new Set(sum.rows.map(row=>C.id(row.task))),count=rows.filter(t=>planning?C.dayLane(t,date,today,timed.has(C.id(t))):C.onDay(t,date)).length;
-    const thisWeek=Math.floor(index/7)===currentWeek,weekStart=thisWeek&&index%7===0,weather=L.dayWeather?.(date)?.label,events=L.userDayEvents?.(date)||[],eventNames=events.map(row=>row['标记标题']).join('、');
+    const thisWeek=Math.floor(index/7)===currentWeek,weekStart=thisWeek&&index%7===0,weather=L.dayWeather?.(date)?.label,events=(L.userDayEvents?.(date)||[]).map(row=>row['标记标题']),eventNames=events.join('、');
     const user=C.calendarLabel(date,L.store.data.cal),official=holiday(date),label=user.kind!=='none'&&user.kind!=='weekend'?user:official||user,term=solarTerm(date),moon=lunar(date),details=[thisWeek?'本周':'',label.text,term,moon,weather,eventNames].filter(Boolean).join(' · '),classes=['day','marker-'+label.kind,date.slice(0,7)!==ds.slice(0,7)?'other':'',date===ds?'selected':'',date===today?'today':'',date<today?'past':date>today?'future':'',thisWeek?'current-week':''].filter(Boolean).join(' ');
     return '<div class="'+classes+'" role="gridcell" tabindex="0" data-act="day" data-date="'+date+'" data-marker-kind="'+E(label.kind)+'" aria-selected="'+(date===ds)+'" aria-label="'+date+'，'+E(details)+'，'+count+' 项任务，执行 '+E(C.duration(ms))+'" style="--water:'+pct.toFixed(1)+'%">'
-      +'<div class="day-water-fill" data-exec-ms="'+ms+'" title="执行 '+E(C.duration(ms))+'"></div><div class="day-heading">'
+      +'<div class="day-water-fill" data-exec-ms="'+ms+'" title="执行 '+E(C.duration(ms))+'"></div>'+weatherParticles(weather)+'<div class="day-heading">'
       +(label.kind!=='none'?'<span class="day-marker '+E(label.kind)+'" title="'+E(label.text)+'"><span class="calendar-marker-full">'+E(label.text)+'</span><span class="calendar-marker-compact">'+E(compactMarker(label.kind))+'</span></span>':'')
       +(weekStart?'<span class="calendar-current-label">本周</span>':date===today?'<span class="calendar-today-icon" title="今天" aria-label="今天">'+L.icon('today',12)+'</span>':'')+'<span class="day-number">'+Number(date.slice(8))+'</span></div>'
-      +(weather||events.length?'<div class="calendar-day-events">'+(weather?'<span class="calendar-weather-mark" title="'+E(weather)+'">'+E(weather==='雨雪'?weather:weather.slice(1))+'</span>':'')+(events.length?'<span class="calendar-event-mark" title="'+E(eventNames)+'">'+(events.length>1?events.length+'件':E(events[0]['标记类型']==='生日'?'生日':'事件'))+'</span>':'')+'</div>':'')
+      +(events.length?'<div class="calendar-day-events" aria-hidden="true">'+events.slice(0,2).map(title=>'<span class="calendar-event-mark" title="'+E(title)+'">'+E(title)+'</span>').join('')+'</div>':'')
       +'<div class="calendar-day-meta"><div class="calendar-day-details"><div class="calendar-lunar" title="'+E([term,moon].filter(Boolean).join(' · '))+'">'+E(term||moon)+'</div>'
       +(['holiday','workday'].includes(label.kind)?'<div class="calendar-holiday-caption" aria-hidden="true">'+E(label.text)+'</div>':'')+'</div>'
-      +'<span class="calendar-task-count'+(count?'':' empty')+'" aria-hidden="true" title="'+count+' 项任务">'+count+' 项</span></div></div>';}).join('');
+      +'<div class="calendar-day-counts" aria-hidden="true">'+(events.length>1?'<span class="calendar-event-more" title="'+E(eventNames)+'">'+(events.length>2?'<span class="calendar-more-desktop">+'+(events.length-2)+'</span>':'')+'<span class="calendar-more-mobile">+'+(events.length-1)+'</span></span>':'')+'<span class="calendar-task-count'+(count?'':' empty')+'" title="'+count+' 项任务">'+count+' 项</span></div></div></div>';}).join('');
    return '<div class="calendar-layout"><section class="calendar-main"><i class="calendar-reflection" aria-hidden="true"></i><div class="weekdays">'+dow.map((x,i)=>'<span class="'+(i>4?'weekend':'')+'">周'+x+'</span>').join('')+'</div><div class="month-grid calendar-weighted" role="grid" aria-label="'+ds.slice(0,7)+'月历" style="--weeks:'+days.length/7+';--calendar-rows:'+weights+'">'+cells+'</div></section></div>';
   };
  }

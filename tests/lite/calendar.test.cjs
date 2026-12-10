@@ -86,3 +86,21 @@ test('every calendar day displays its task count including zero',()=>{
  assert.match(html,/class="calendar-task-count empty"[^>]*>0 项<\/span>/);
  assert.equal([...html.matchAll(/class="calendar-task-count/g)].length,C.monthDays(L.UI.date).length);
 });
+
+test('month cells expose event names and overflow counts with decorative mixed precipitation',()=>{
+ const C=require('../../src/lite/core.js'),date='2026-12-10';
+ const events=['小林生日','纪念日 <3','家庭聚餐'].map(title=>({'标记标题':title}));
+ const L={C:{...C,localDay:()=>date},UI:{date},store:{data:{logs:[],cal:[]}},tasks:()=>[],icon:()=>'<svg></svg>',
+  userDayEvents:day=>day===date?events:[],dayWeather:day=>day===date?{label:'雨雪'}:undefined};
+ cal.install(L);
+ const html=L.renderCalendar([]);
+ assert.match(html,/aria-label="2026-12-10，[^"]*雨雪 · 小林生日、纪念日 &lt;3、家庭聚餐/);
+ assert.match(html,/<span class="calendar-event-mark" title="小林生日">小林生日<\/span>/);
+ assert.match(html,/<span class="calendar-event-mark" title="纪念日 &lt;3">纪念日 &lt;3<\/span>/);
+ assert.doesNotMatch(html,/class="calendar-event-mark" title="家庭聚餐"/);
+ assert.match(html,/<span class="calendar-more-desktop">\+1<\/span><span class="calendar-more-mobile">\+2<\/span>/);
+ assert.match(html,/<div class="calendar-weather" aria-hidden="true">/);
+ assert.equal([...html.matchAll(/class="calendar-particle rain"/g)].length,4);
+ assert.equal([...html.matchAll(/class="calendar-particle snow"/g)].length,4);
+ assert.doesNotMatch(html,/calendar-weather-mark/);
+});
