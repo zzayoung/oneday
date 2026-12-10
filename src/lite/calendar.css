@@ -34,6 +34,19 @@
 .calendar-weighted .calendar-marker-compact,.calendar-weighted .calendar-holiday-caption{display:none}
 .day-board-content,.day-assignment-extra{display:grid;gap:12px}
 .day-assignment-extra{margin-top:10px}
+.day-board-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.day-board-toolbar .button{justify-content:center;min-height:44px;white-space:nowrap}
+.day-board-toolbar .button[hidden],.day-board-picker[hidden],.day-board-results [hidden]{display:none}
+.day-board-toolbar:has([data-day-new][hidden]){grid-template-columns:1fr}
+.day-board-picker{background:var(--soft2)}
+.day-board-picker .input{width:100%}
+.day-board-results{max-height:min(32dvh,280px);overflow:auto;overscroll-behavior:contain}
+.day-board-card-title{display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;min-width:0;flex:1}
+.day-board-card-title strong{font-size:13px;overflow-wrap:anywhere}
+.day-board-picker .day-board-card-title{align-items:flex-start;flex-direction:column}
+.day-board-picker .day-board-card-actions{flex:none;margin-left:auto}
+.day-board-state{border-radius:999px;background:var(--green-soft);color:var(--green);font-size:11px;padding:3px 8px;white-space:nowrap}
+.detail-top .detail-back-day{min-height:44px;white-space:nowrap;flex-shrink:0}
 .day-board-lane{border:1px solid var(--calendar-border);background:var(--surface);border-radius:12px;padding:12px}
 .day-board-lane h3{display:flex;align-items:center;gap:8px;margin:0;font-size:14px}
 .day-board-lane .hint{margin:6px 0 0}
@@ -43,8 +56,7 @@
 .day-board-card-actions{margin-left:auto}
 .day-board-card-actions .button,.board-quick-assign .button{min-height:34px;padding:4px 9px;font-size:12px}
 .board-quick-assign{margin:6px 0}
-.day-board-picker-heading,.day-event-record,.day-weather-summary{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.day-board-picker-heading{margin-bottom:8px}
+.day-event-record,.day-weather-summary{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .day-event-record{padding:8px 0;border-bottom:1px solid var(--calendar-border)}
 .day-event-record small{display:block;color:var(--muted)}
 @media(max-width:640px){
@@ -69,5 +81,6 @@
  .calendar-day-counts{gap:2px}
  .calendar-event-more{font-size:9px}
  .day-board-card-actions{flex-basis:100%;margin-left:0}
- .day-board-card-actions .button,.board-quick-assign .button{min-height:40px}
+ .day-board-card-actions .button,.board-quick-assign .button{min-height:44px}
+ .day-board-toolbar .button{padding-inline:7px;gap:5px}
 }

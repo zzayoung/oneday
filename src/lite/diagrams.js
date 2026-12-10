@@ -43,8 +43,8 @@ L.importDiagram=function(picker){
  input.hidden=true;document.body.append(input);input.click();
 };
 
-L.newCanvasTask=function(input){
- const key='newtask.canvas.'+(input.parent||'root'),saved=L.read(key,{});
+L.newCanvasTask=function(input,{dayTask=false}={}){
+ const key='newtask.canvas.'+(dayTask?'day.'+input.assignDate:input.parent||'root'),saved=L.read(key,{});
  const taskInput=saved.taskInput||input;
  let doc;
  if(D.isDiagram(saved.body))doc=D.decode(saved.body);
