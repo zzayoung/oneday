@@ -39,7 +39,7 @@ test('actual Workers runtime: D1 CAS/import and R2 bytes remain private and surv
 
   const health = await call('/health', { user: null });
   assert.equal(health.status, 200, JSON.stringify(health.data));
-  assert.deepEqual(health.data, { ok: true, database: true, files: true, version: '1.9.0' });
+  assert.deepEqual(health.data, { ok: true, database: true, files: true, version: '1.11.0' });
   assert.equal((await call('/records/tasks', { user: null })).status, 401);
 
   const createBody = { recordId: 'persist-task', requestId: 'create-persist-task', properties: {
@@ -66,9 +66,10 @@ test('actual Workers runtime: D1 CAS/import and R2 bytes remain private and surv
     '任务标题': { text: '修正本次实际结束时间' }, '任务状态': { select: '进行中' }, '状态开始时间': { date: correctedStart }, '回收站': { checkbox: false },
   } } });
   assert.equal(correctionTask.status, 201);
-  const correctionBody = { status: '完成', expectedVersion: 1, requestId: 'correct-runtime-time', endedAt: correctedEnd };
+  const correctionBody = { status: '完成', expectedVersion: 1, requestId: 'correct-runtime-time', endedAt: correctedEnd, completedDate: '2026-12-08' };
   const correction = await call('/tasks/corrected-task/status', { method: 'POST', body: correctionBody });
   assert.equal(correction.status, 200);assert.equal(correction.data.log['结束时间'], correctedEnd);assert.equal(correction.data.log['持续时长'], 0.75);
+  assert.equal(correction.data.task['实际完成日期'], '2026-12-08');
   assert.deepEqual((await call('/tasks/corrected-task/status', { method: 'POST', body: correctionBody })).data, correction.data);
 
   // More than 2 MB of total import data verifies the per-binding split against

@@ -264,7 +264,12 @@ async function changeStatus(request, DB, owner, id) {
   const body = await readJson(request), version = expectedVersion(body.expectedVersion), requestId = identifier(body.requestId, '请求编号');
   const nextStatus = body.status;
   if (!STATUSES.includes(nextStatus)) invalid('未知任务状态。');
-  const requestHash = await hash({ operation: 'status', id, version, nextStatus, ...(body.endedAt !== undefined ? { endedAt: body.endedAt } : {}) });
+  const completedDate = body.completedDate;
+  if (completedDate !== undefined) {
+    const date = new Date(`${completedDate}T00:00:00Z`);
+    if (nextStatus !== '完成' || typeof completedDate !== 'string' || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== completedDate) invalid('请选择有效的完成日期。');
+  }
+  const requestHash = await hash({ operation: 'status', id, version, nextStatus, ...(body.endedAt !== undefined ? { endedAt: body.endedAt } : {}), ...(completedDate !== undefined ? { completedDate } : {}) });
   const prior = await priorReceipt(DB, owner, requestId, requestHash);
   if (prior) return json(prior);
   const row = rowRequired(await readRow(DB, owner, 'tasks', id));
@@ -289,6 +294,9 @@ async function changeStatus(request, DB, owner, id) {
   const end = Date.parse(now);
   if (Number.isFinite(start) && end < start) invalid('状态开始时间晚于服务器当前时间，请先核对原记录。');
   const next = { ...JSON.parse(row.payload), '任务状态': nextStatus, '状态开始时间': now, '状态结束时间': terminal(nextStatus) ? now : null };
+  if (next['轻量进行中']) next['轻量进行中'] = false;
+  if (completedDate) next['实际完成日期'] = completedDate;
+  if (nextStatus !== '完成' && next['实际完成日期']) next['实际完成日期'] = null;
   if (nextStatus === '完成') next['任务进度'] = 100;
   else if (terminal(currentStatus)) next['任务进度'] = 0;
   const nextPayload = payloadString(next);
@@ -523,7 +531,7 @@ async function backup(DB, owner) {
   ]);
   const tables = Object.fromEntries(TABLES.map(table => [table, []]));
   for (const row of rows.results) if (Object.hasOwn(tables, row.table_name)) tables[row.table_name].push(record(row));
-  return json({ app: 'OneDay', edition: 'Sites', version: '1.10.1', exportedAt: new Date().toISOString(),
+  return json({ app: 'OneDay', edition: 'Sites', version: '1.11.0', exportedAt: new Date().toISOString(),
     revision: String(revision.results[0]?.revision ?? 0), tables,
     attachments: files.results.map(file => ({ id: file.file_id, name: file.name, size: Number(file.size), type: file.type, url: `/api/oneday/files/${encodeURIComponent(file.file_id)}` })),
     attachmentBytesIncluded: false, attachmentNotice: '此 JSON 包含附件清单与受保护地址；附件原始字节需另行下载保存。',
@@ -540,7 +548,7 @@ export async function handleOneDay(request, env) {
       const schema = await env.DB.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type = 'table' AND name IN ('oneday_records', 'oneday_receipts', 'oneday_revisions', 'oneday_files')").first();
       if (Number(schema?.count) !== 4) fail(503, 'SCHEMA_UNAVAILABLE', '云端数据库结构尚未就绪。');
       await env.BUCKET.list({ limit: 1 });
-      return json({ ok: true, database: true, files: true, version: '1.10.1' });
+      return json({ ok: true, database: true, files: true, version: '1.11.0' });
     }
     const owner = identity(request);
     protectMutation(request);

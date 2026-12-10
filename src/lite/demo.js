@@ -21,7 +21,7 @@ function reload(){if(window.__ONEDAY_LOCAL_ERROR__)throw Error(window.__ONEDAY_L
 function commit(next,id){try{localStorage.setItem(KEY,JSON.stringify(next));}catch(e){throw Error('本机存储保存失败：'+e.message+'；请保留草稿并导出。');}data=next;queueMicrotask(()=>listeners.forEach(fn=>fn({databaseIds:[id]})));}
 const key=id=>{const k=keys.find(k=>ids[k]===id);if(!k)throw Error('未知的示例数据表');return k;},values=p=>Object.fromEntries(Object.entries(p).map(([k,v])=>[k,v==null?v:Object.values(v)[0]]));
 window.__SMART_PAGE__={database:{
- taskFields:['最后期限','预计时长','允许并行'],
+ taskFields:['最后期限','预计时长','允许并行','分配日期'],
  async query({databaseId,pageSize=200,startCursor}){reload();const k=key(databaseId),start=Number(startCursor||0),rows=data[k].slice(start,start+pageSize);return {results:copy(rows),hasMore:start+pageSize<data[k].length,nextCursor:start+pageSize<data[k].length?String(start+pageSize):undefined};},
  async addRecord({databaseId,properties}){reload();const k=key(databaseId),id='lite-'+(globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)),next=copy(data);next[k].push({_id:id,...values(properties)});commit(next,databaseId);return {id};},
  async updateRecord({databaseId,recordId,properties}){reload();const k=key(databaseId),next=copy(data),i=next[k].findIndex(r=>(r._id||r.record_id||r.id)===recordId);if(i<0)throw Error('记录不存在');next[k][i]={...next[k][i],...values(properties)};commit(next,databaseId);return {};},

@@ -15,7 +15,7 @@ for marker,content in {
  '/*__LITE_EDITOR__*/':script(S/'editor.js'),
  '/*__LITE_THEMES__*/':script(S/'themes.js'),
  '/*__LITE_UI__*/':script(S/'ui.js')+'\n'+script(S/'appearance.js')+'\n'+script(S/'fullscreen.js'),
- '/*__LITE_VIEWS__*/':script(S/'views.js')+'\n'+script(S/'reports.js')+'\n'+script(S/'calendar.js')+'\n'+script(S/'navigation.js'),
+ '/*__LITE_VIEWS__*/':script(S/'views.js')+'\n'+script(S/'reports.js')+'\n'+script(S/'calendar.js')+'\n'+script(S/'navigation.js')+'\n'+script(S/'day-board.js')+'\n'+script(S/'day-events.js'),
  '/*__LITE_BOARD__*/':script(S/'board.js'),
  '/*__LITE_DIALOGS__*/':script(S/'dialogs.js')+'\n'+script(S/'panels.js')+'\n'+script(S/'diagrams.js'),
  '/*__LITE_TIMELINE__*/':script(S/'gestures.js')+'\n'+script(S/'timeline.js'),

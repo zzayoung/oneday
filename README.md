@@ -2,6 +2,10 @@
 
 **OneDay is a personal todo, calendar and notes workspace for desktop and mobile browsers.** It brings tasks, a daily timeline, notes and review into one place, with a privacy-conscious design. [中文说明](README.zh-CN.md)
 
+## 1.11.0 — date board
+
+Assign tasks by date, log progress without a timer, and backdate completion. The calendar marks the current week, local rain and snow, and personal events. See the [date board plan](docs/superpowers/plans/2026-12-10-oneday-day-board.md).
+
 ## 1.10.1 — unified canvas
 
 Version 1.10.1 builds on the December 9 OneDay 1.10 drawing release. A single canvas combines mind-map branches, flowchart connections and references to real OneDay tasks.
@@ -49,7 +53,7 @@ Some browser and build scripts additionally require Python and browser tooling. 
 
 ## Branches and history
 
-`main` contains the OneDay 1.10.1 source with the original interface and unified canvas. `test/oil-ui` remains a separate visual experiment based on the earlier reviewed snapshot; it is not merged into main and builds a browser-local static demo. Public history starts with this reviewed snapshot; earlier private Site history is not included. Historical documents may describe earlier deployments and are not a promise of current deployment availability. Historical screenshots have been omitted from this public snapshot.
+`main` contains the current OneDay source, including the unified canvas and date board. `test/oil-ui` remains a separate visual experiment based on the earlier reviewed snapshot; it is not merged into main and builds a browser-local static demo. Public history starts with this reviewed snapshot; earlier private Site history is not included. Historical documents may describe earlier deployments and are not a promise of current deployment availability. Historical screenshots have been omitted from this public snapshot.
 
 ## Technology
 

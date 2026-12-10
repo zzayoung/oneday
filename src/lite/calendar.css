@@ -1,9 +1,16 @@
 .calendar-weighted{grid-template-rows:var(--calendar-rows)!important}
 .calendar-weighted .day{display:flex;flex-direction:column;min-height:0}
-.calendar-weighted .day.current-week{border-color:color-mix(in srgb,var(--green) 32%,var(--calendar-border))!important}
 .calendar-weighted .day.past:not(.selected):not(.today){filter:saturate(.55);background:color-mix(in srgb,var(--calendar-card) 88%,var(--muted))!important}
 .calendar-weighted .day.past:not(.selected):not(.today) .day-number{color:var(--muted);opacity:.72}
 .calendar-weighted .day.future:not(.selected){background:color-mix(in srgb,var(--calendar-card) 82%,var(--green-soft))}
+.calendar-weighted .day.current-week:not(.today):not(.selected){filter:none;background:color-mix(in srgb,var(--green) 10%,var(--calendar-card))!important}
+.calendar-weighted .day.current-week{border-color:color-mix(in srgb,var(--green) 57%,var(--calendar-border))!important;box-shadow:inset 0 2px color-mix(in srgb,var(--green) 76%,transparent)!important}
+.calendar-current-label{color:var(--green);font-size:11px;font-weight:750;white-space:nowrap}
+.calendar-current-label+.day-number{margin-left:auto}
+.calendar-day-events{display:flex;align-items:center;gap:3px;margin:1px 2px;min-width:0;position:relative;pointer-events:none}
+.calendar-day-events span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;border-radius:4px;font-size:10px;line-height:14px}
+.calendar-weather-mark{background:color-mix(in srgb,var(--surface) 76%,#77b3d0);color:var(--text)}
+.calendar-event-mark{background:color-mix(in srgb,var(--surface) 72%,#e0ab5f);color:var(--text)}
 .calendar-day-meta{display:flex;align-items:end;justify-content:space-between;gap:4px;margin:auto 2px 2px}
 .calendar-day-details{min-width:0}
 .calendar-weighted .calendar-lunar{color:var(--muted);font-size:11px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -11,6 +18,21 @@
 .calendar-task-count.empty{background:transparent;color:var(--text);font-weight:400}
 .calendar-weighted .calendar-today-icon{display:inline-flex;align-items:center;color:var(--green);flex:none}
 .calendar-weighted .calendar-marker-compact,.calendar-weighted .calendar-holiday-caption{display:none}
+.day-board-content,.day-assignment-extra{display:grid;gap:12px}
+.day-assignment-extra{margin-top:10px}
+.day-board-lane{border:1px solid var(--calendar-border);background:var(--surface);border-radius:12px;padding:12px}
+.day-board-lane h3{display:flex;align-items:center;gap:8px;margin:0;font-size:14px}
+.day-board-lane .hint{margin:6px 0 0}
+.day-board-card{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:8px 0;border-top:1px solid var(--calendar-border);margin-top:8px}
+.day-board-name{background:none;border:0;color:var(--text);text-align:left;font:inherit;font-weight:650;padding:5px 0;cursor:pointer;overflow-wrap:anywhere}
+.day-board-card-actions,.day-quick-options,.board-quick-assign{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.day-board-card-actions{margin-left:auto}
+.day-board-card-actions .button,.board-quick-assign .button{min-height:34px;padding:4px 9px;font-size:12px}
+.board-quick-assign{margin:6px 0}
+.day-board-picker-heading,.day-event-record,.day-weather-summary{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.day-board-picker-heading{margin-bottom:8px}
+.day-event-record{padding:8px 0;border-bottom:1px solid var(--calendar-border)}
+.day-event-record small{display:block;color:var(--muted)}
 @media(max-width:640px){
  .calendar-weighted .day-heading{justify-content:flex-end!important;height:23px;min-height:23px;gap:2px}
  .calendar-weighted .day-marker{position:static;max-width:none;flex:none;font-size:9px;line-height:1;padding:1px;overflow:visible}
@@ -24,4 +46,10 @@
  .calendar-weighted .calendar-lunar{font-size:9px}
  .calendar-weighted .calendar-holiday-caption{display:block;font-size:9px;line-height:1.15;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .calendar-task-count{font-size:10px;line-height:13px;padding:0 4px}
+ .calendar-current-label{font-size:9px;line-height:1}
+ .calendar-weighted .day-heading:has(.calendar-current-label) .day-marker{display:none}
+ .calendar-day-events{justify-content:center;gap:1px;margin:0}
+ .calendar-day-events span{font-size:9px;line-height:12px;padding:0 2px}
+ .day-board-card-actions{flex-basis:100%;margin-left:0}
+ .day-board-card-actions .button,.board-quick-assign .button{min-height:40px}
 }

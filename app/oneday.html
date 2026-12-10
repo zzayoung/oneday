@@ -471,10 +471,17 @@ body,.topbar,.universal-nav,.dialog,.day-timeline-summary,.day-axis-group,.day-d
 
 .calendar-weighted{grid-template-rows:var(--calendar-rows)!important}
 .calendar-weighted .day{display:flex;flex-direction:column;min-height:0}
-.calendar-weighted .day.current-week{border-color:color-mix(in srgb,var(--green) 32%,var(--calendar-border))!important}
 .calendar-weighted .day.past:not(.selected):not(.today){filter:saturate(.55);background:color-mix(in srgb,var(--calendar-card) 88%,var(--muted))!important}
 .calendar-weighted .day.past:not(.selected):not(.today) .day-number{color:var(--muted);opacity:.72}
 .calendar-weighted .day.future:not(.selected){background:color-mix(in srgb,var(--calendar-card) 82%,var(--green-soft))}
+.calendar-weighted .day.current-week:not(.today):not(.selected){filter:none;background:color-mix(in srgb,var(--green) 10%,var(--calendar-card))!important}
+.calendar-weighted .day.current-week{border-color:color-mix(in srgb,var(--green) 57%,var(--calendar-border))!important;box-shadow:inset 0 2px color-mix(in srgb,var(--green) 76%,transparent)!important}
+.calendar-current-label{color:var(--green);font-size:11px;font-weight:750;white-space:nowrap}
+.calendar-current-label+.day-number{margin-left:auto}
+.calendar-day-events{display:flex;align-items:center;gap:3px;margin:1px 2px;min-width:0;position:relative;pointer-events:none}
+.calendar-day-events span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;border-radius:4px;font-size:10px;line-height:14px}
+.calendar-weather-mark{background:color-mix(in srgb,var(--surface) 76%,#77b3d0);color:var(--text)}
+.calendar-event-mark{background:color-mix(in srgb,var(--surface) 72%,#e0ab5f);color:var(--text)}
 .calendar-day-meta{display:flex;align-items:end;justify-content:space-between;gap:4px;margin:auto 2px 2px}
 .calendar-day-details{min-width:0}
 .calendar-weighted .calendar-lunar{color:var(--muted);font-size:11px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -482,6 +489,21 @@ body,.topbar,.universal-nav,.dialog,.day-timeline-summary,.day-axis-group,.day-d
 .calendar-task-count.empty{background:transparent;color:var(--text);font-weight:400}
 .calendar-weighted .calendar-today-icon{display:inline-flex;align-items:center;color:var(--green);flex:none}
 .calendar-weighted .calendar-marker-compact,.calendar-weighted .calendar-holiday-caption{display:none}
+.day-board-content,.day-assignment-extra{display:grid;gap:12px}
+.day-assignment-extra{margin-top:10px}
+.day-board-lane{border:1px solid var(--calendar-border);background:var(--surface);border-radius:12px;padding:12px}
+.day-board-lane h3{display:flex;align-items:center;gap:8px;margin:0;font-size:14px}
+.day-board-lane .hint{margin:6px 0 0}
+.day-board-card{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:8px 0;border-top:1px solid var(--calendar-border);margin-top:8px}
+.day-board-name{background:none;border:0;color:var(--text);text-align:left;font:inherit;font-weight:650;padding:5px 0;cursor:pointer;overflow-wrap:anywhere}
+.day-board-card-actions,.day-quick-options,.board-quick-assign{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.day-board-card-actions{margin-left:auto}
+.day-board-card-actions .button,.board-quick-assign .button{min-height:34px;padding:4px 9px;font-size:12px}
+.board-quick-assign{margin:6px 0}
+.day-board-picker-heading,.day-event-record,.day-weather-summary{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.day-board-picker-heading{margin-bottom:8px}
+.day-event-record{padding:8px 0;border-bottom:1px solid var(--calendar-border)}
+.day-event-record small{display:block;color:var(--muted)}
 @media(max-width:640px){
  .calendar-weighted .day-heading{justify-content:flex-end!important;height:23px;min-height:23px;gap:2px}
  .calendar-weighted .day-marker{position:static;max-width:none;flex:none;font-size:9px;line-height:1;padding:1px;overflow:visible}
@@ -495,6 +517,12 @@ body,.topbar,.universal-nav,.dialog,.day-timeline-summary,.day-axis-group,.day-d
  .calendar-weighted .calendar-lunar{font-size:9px}
  .calendar-weighted .calendar-holiday-caption{display:block;font-size:9px;line-height:1.15;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  .calendar-task-count{font-size:10px;line-height:13px;padding:0 4px}
+ .calendar-current-label{font-size:9px;line-height:1}
+ .calendar-weighted .day-heading:has(.calendar-current-label) .day-marker{display:none}
+ .calendar-day-events{justify-content:center;gap:1px;margin:0}
+ .calendar-day-events span{font-size:9px;line-height:12px;padding:0 2px}
+ .day-board-card-actions{flex-basis:100%;margin-left:0}
+ .day-board-card-actions .button,.board-quick-assign .button{min-height:40px}
 }
 
 .swipe-active{position:relative;overflow-x:hidden;overflow-anchor:none}.swipe-current{will-change:transform}.swipe-incoming{position:absolute;left:0;right:0;overflow:hidden;pointer-events:none;will-change:transform}
@@ -824,10 +852,10 @@ function createDatabase({fetch:fetcher=globalThis.fetch,origin='',uuid=()=>globa
  async function mutate(path,body,method='POST'){const result=await request(path,{method,body:{...body,requestId:body.requestId||uuid()}});changed();return result;}
  async function readPages(path){const rows=[],seen=new Set();let cursor;for(let page=0;page<100000;page++){const params=new URLSearchParams({limit:'200'});if(cursor)params.set('cursor',cursor);const result=await request(path+'?'+params);if(!Array.isArray(result.results))throw Error('备份分页返回异常，未生成不完整文件');rows.push(...result.results);if(rows.length>100000)throw Error('记录超过当前完整备份的 10 万条安全上限，未生成不完整文件');if(!result.hasMore)return rows;if(!result.nextCursor||seen.has(result.nextCursor)||!result.results.length)throw Error('备份分页游标异常，未生成不完整文件');cursor=result.nextCursor;seen.add(cursor);}throw Error('备份分页超过安全上限，未生成不完整文件');}
  async function exportBackup(){try{return await request('/backup');}catch(error){if(error.status!==413)throw error;}
-  for(let attempt=0;attempt<3;attempt++){const revision=String((await request('/revision')).revision),pages=await Promise.all([...KEYS.map(key=>readPages('/records/'+key)),readPages('/files')]);if(revision!==String((await request('/revision')).revision))continue;const tables=Object.fromEntries(KEYS.map((key,i)=>[key,pages[i]]));if(KEYS.reduce((n,key)=>n+tables[key].length,0)>100000)throw Error('记录超过当前完整备份的 10 万条安全上限，未生成不完整文件');return{app:'OneDay',edition:'Sites',version:'1.10.1',exportedAt:new Date().toISOString(),revision,tables,attachments:pages[KEYS.length],attachmentBytesIncluded:false,attachmentNotice:'此 JSON 包含附件清单与受保护地址；附件原始字节需另行下载保存。'};}throw Error('备份期间记录持续变化，请等其他设备保存完成后重试；未生成不完整文件');
+  for(let attempt=0;attempt<3;attempt++){const revision=String((await request('/revision')).revision),pages=await Promise.all([...KEYS.map(key=>readPages('/records/'+key)),readPages('/files')]);if(revision!==String((await request('/revision')).revision))continue;const tables=Object.fromEntries(KEYS.map((key,i)=>[key,pages[i]]));if(KEYS.reduce((n,key)=>n+tables[key].length,0)>100000)throw Error('记录超过当前完整备份的 10 万条安全上限，未生成不完整文件');return{app:'OneDay',edition:'Sites',version:'1.11.0',exportedAt:new Date().toISOString(),revision,tables,attachments:pages[KEYS.length],attachmentBytesIncluded:false,attachmentNotice:'此 JSON 包含附件清单与受保护地址；附件原始字节需另行下载保存。'};}throw Error('备份期间记录持续变化，请等其他设备保存完成后重试；未生成不完整文件');
  }
  const db={
-  kind:'sites',taskFields:['最后期限','预计时长','允许并行'],capabilities:{taskFields:['最后期限','预计时长','允许并行'],atomicVersion:true,cloud:true},
+  kind:'sites',taskFields:['最后期限','预计时长','允许并行','分配日期'],capabilities:{taskFields:['最后期限','预计时长','允许并行','分配日期'],atomicVersion:true,cloud:true},
   session:()=>request('/session'),
   async query({databaseId,pageSize=200,startCursor}={}){const params=new URLSearchParams({limit:String(Math.max(1,Math.min(200,pageSize)))});if(startCursor)params.set('cursor',startCursor);return request('/records/'+table(databaseId)+'?'+params);},
   async getRecord({databaseId,recordId}){return (await request('/records/'+table(databaseId)+'/'+encodeURIComponent(recordId))).record;},
@@ -842,7 +870,7 @@ function createDatabase({fetch:fetcher=globalThis.fetch,origin='',uuid=()=>globa
   },
   async updateRecord({databaseId,recordId,properties,expectedVersion}){if(!Number.isInteger(expectedVersion))throw Error('缺少记录版本，请刷新后再保存；草稿已保留');return (await mutate('/records/'+table(databaseId)+'/'+encodeURIComponent(recordId),{properties,expectedVersion},'PATCH')).record;},
   async deleteRecord({databaseId,recordId,expectedVersion}){if(!Number.isInteger(expectedVersion))throw Error('缺少记录版本，请刷新后再操作');return mutate('/records/'+table(databaseId)+'/'+encodeURIComponent(recordId),{expectedVersion},'DELETE');},
-  async transitionStatus({recordId,status,expectedVersion,endedAt}){return mutate('/tasks/'+encodeURIComponent(recordId)+'/status',{status,expectedVersion,...(endedAt!==undefined?{endedAt}:{})});},
+  async transitionStatus({recordId,status,expectedVersion,endedAt,completedDate}){return mutate('/tasks/'+encodeURIComponent(recordId)+'/status',{status,expectedVersion,endedAt,completedDate});},
   async uploadImage(args){return db.uploadFile(args);},
   async uploadFile({file,owner}){if(!file)throw Error('请选择附件');if(file.size>20*1024*1024)throw Error('单个附件请不超过 20 MB');const form=new FormData();form.append('file',file,file.name||'附件');if(owner)form.append('owner',JSON.stringify(owner));const result=await request('/files',{method:'POST',body:form,raw:true,retry:false});changed();return result;},
   exportBackup,
@@ -1014,6 +1042,18 @@ function weekDays(ds){let d=new Date(ds+'T12:00:00'),offset=(d.getDay()+6)%7;ret
 function monthDays(ds){const first=ds.slice(0,7)+'-01',d=new Date(first+'T12:00:00'),start=weekDays(first)[0];const last=new Date(d.getFullYear(),d.getMonth()+1,0);const days=(last-new Date(start+'T12:00:00'))/86400000+1;return Array.from({length:Math.ceil(days/7)*7},(_,i)=>B.plusDays(start,i));}
 function shiftMonth(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+n);return localDay(d);}
 function onDay(t,ds){const a=day(t['计划开始时间']),b=day(t['计划截止时间']);return a&&b?a<=ds&&b>=ds:(a||b)===ds;}
+const progressDays=t=>String(t['推进日期']||'').split(',').filter(B.validDate);
+const completedDay=t=>t['任务状态']==='完成'?(day(t['实际完成日期'])||(Number.isFinite(stamp(t['状态结束时间']||t['状态开始时间']))?localDay(new Date(t['状态结束时间']||t['状态开始时间'])):'')):'';
+const taskState=t=>(t['任务状态']||STATUS[0])===STATUS[0]&&t['轻量进行中']?STATUS[1]:t['任务状态']||STATUS[0];
+const assignedDay=(t,today)=>{const date=day(t['分配日期']);return date>=today?date:'';};
+const deadlineDay=t=>day(t['最后期限']||t['计划截止时间']);
+function dayLane(t,ds,today,timed=false){
+ if(t['回收站'])return '';
+ if(completedDay(t)===ds)return 'done';
+ if(timed||progressDays(t).includes(ds))return 'doing';
+ if(ds<today||terminal(t['任务状态'])||!(assignedDay(t,today)===ds||onDay(t,ds)))return '';
+ return taskState(t)===STATUS[1]?'doing':'todo';
+}
 function movePlan(t,ds){if(!B.validDate(ds))throw Error('日期无效');const a=t['计划开始时间'],b=t['计划截止时间'];if(!a&&!b)return {'计划开始时间':{date:ds+'T00:00:00Z'},'计划截止时间':{date:ds+'T23:59:00Z'}};const ref=day(a||b),delta=Math.round((Date.parse(ds+'T00:00:00Z')-Date.parse(ref+'T00:00:00Z'))/86400000),out={};for(const k of ['计划开始时间','计划截止时间'])if(t[k])out[k]={date:B.plusDays(day(t[k]),delta)+t[k].slice(10)};return out;}
 const TL_SNAP=10,TL_DAY=1440;
 function planMinute(v){const m=String(v||'').match(/T(\d{2}):(\d{2})/);if(!m)return null;const h=Number(m[1]),n=Number(m[2]);return h>=0&&h<24&&n>=0&&n<60?h*60+n:null;}
@@ -1119,7 +1159,7 @@ function toggleCheck(s,line){let a=s.split('\n');if(a[line])a[line]=a[line].repl
 function plain(s){return String(s||'').replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[#*_`~>|]/g,'').replace(/\[[ xX]\]/g,'').replace(/\s+/g,' ').trim();}
 function taskTitle(markdown){return String(markdown||'').trimStart().split(/\r?\n/,1)[0].replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s*)?|\d+[.)]\s+)/,'').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\*([^*]+)\*/g,(_,a,b,c,d,e)=>a||b||c||d||e).trim().slice(0,300);}
 function taskContent(task){const title=String(task?.['任务标题']||''),body=String(task?.['任务详情']??task?.['任务描述']??'');return /^<!--oneday-diagram:\d+-->/.test(body)||!body.trim()?title:!title.trim()||taskTitle(body)===title.trim()?body:title+'\n\n'+body;}
-return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
+return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,progressDays,completedDay,taskState,assignedDay,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
 });
 
 /* OneDay diagrams: a shared graph document for mind maps and flowcharts. */
@@ -1532,6 +1572,7 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
   if(o.parent)props['父任务ID']={text:o.parent};
   if(o.priority)props['优先级']={select:o.priority};if(o.date){if(!C.validDate(o.date))throw Error('计划日期无效');props['计划开始时间']={date:o.date+'T'+(o.start||'00:00')+':00Z'};props['计划截止时间']={date:(o.endDate||o.date)+'T'+(o.end||'23:59')+':00Z'};}
   if(schemaHasTaskField('最后期限')&&o.deadline!==undefined)props['最后期限']={date:o.deadline||null};
+  if(schemaHasTaskField('分配日期')&&o.assignDate){if(!C.validDate(o.assignDate))throw Error('分配日期无效');props['分配日期']={date:o.assignDate};}
   if(schemaHasTaskField('预计时长')&&o.estimate!==undefined)props['预计时长']={number:o.estimate?Number(o.estimate):null};
   if(schemaHasTaskField('允许并行')&&o.parallel!==undefined)props['允许并行']={checkbox:!!o.parallel};
   return props;
@@ -1554,9 +1595,11 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
   if(options.corrected&&(cur!=='进行中'||expected?.['任务状态']!=='进行中'||!C.same(t['状态开始时间'],expected['状态开始时间'])))throw Error('本次计时已被其他设备修改，未执行时间修正；请重新读取后核对');
   if(cur===next)return t;
   if(expected&&(cur!==(expected['任务状态']||C.STATUS[0])||!C.same(t['状态开始时间'],expected['状态开始时间'])))throw Error('其他设备已切换任务状态，请重新读取后操作');
-  if(typeof db.transitionStatus==='function'){const result=await db.transitionStatus({recordId:tid,status:next,expectedVersion:t._version,...(options.corrected?{endedAt:at}:{})});if(!result?.task||!C.id(result.task))throw Error('状态保存未得到云端确认，请刷新核对');if(result.log)local('logs',result.log);return local('tasks',result.task);}
+  const dayPlanning=schemaHasTaskField('分配日期'),completedDate=dayPlanning&&next==='完成'?C.localDay(new Date(at)):null;
+  if(typeof db.transitionStatus==='function'){const result=await db.transitionStatus({recordId:tid,status:next,expectedVersion:t._version,...(options.corrected?{endedAt:at}:{}),...(completedDate?{completedDate}:{})});if(!result?.task||!C.id(result.task))throw Error('状态保存未得到云端确认，请刷新核对');if(result.log)local('logs',result.log);return local('tasks',result.task);}
   const ts=new Date(at).toISOString(),end=Date.parse(ts),start=C.stamp(t['状态开始时间']);if(end>Date.now()+60000)throw Error('状态时间不能在未来');if(Number.isFinite(start)&&end<start)throw Error('状态切换不能早于本次开始时间');
   const logs=await all('logs');const props={'任务状态':{select:next},'状态开始时间':{date:ts},'状态结束时间':{date:C.terminal(next)?ts:null}};if(next==='完成')props['任务进度']={number:100};else if(C.terminal(cur))props['任务进度']={number:0};
+  if(dayPlanning){props['轻量进行中']={checkbox:false};if(completedDate||cur==='完成')props['实际完成日期']={date:completedDate};}
   const updated=await updateRaw('tasks',tid,props,t);
   if(Number.isFinite(start)&&end>start&&!C.terminal(cur)){
    const open=logs.filter(l=>l['任务ID']===tid&&l['状态']===cur&&!l['结束时间']&&C.stamp(l['开始时间'])===start).sort((a,b)=>C.id(a).localeCompare(C.id(b)))[0];
@@ -1567,6 +1610,7 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
  }
  function statusFields(tid,next,at){
   const fields={'任务状态':next,'状态开始时间':at,'状态结束时间':C.terminal(next)?at:null};
+  if(schemaHasTaskField('分配日期')){fields['轻量进行中']=false;fields['实际完成日期']=next==='完成'?C.localDay(new Date(at)):null;}
   if(next==='完成')fields['任务进度']=100;else if(C.terminal(get('tasks',tid)?.['任务状态']))fields['任务进度']=0;
   return fields;
  }
@@ -1955,9 +1999,9 @@ L.notes=id=>L.store.data.notes.filter(n=>n['关联任务ID']===id).sort((a,b)=>S
 L.body=t=>t['任务详情']!==undefined&&t['任务详情']!==null?t['任务详情']:(t['任务描述']||'');
 L.time=id=>{const t=L.find(id);return t?C.taskTime(t,L.store.data.logs):{doing:0,issues:[],segments:[]};};
 L.dateText=(iso,withTime=false)=>{if(!iso)return '未安排';const d=new Date(iso);if(!Number.isFinite(d.getTime()))return String(iso);return d.toLocaleString('zh-CN',withTime?{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}:{month:'numeric',day:'numeric'});};
-L.planText=t=>{const a=t['计划开始时间'],b=t['计划截止时间'];if(!a&&!b)return '未安排';const x=String(a||b),today=C.localDay(),date=x.slice(0,10);let label=date===today?'今天':date===C.plusDays(today,1)?'明天':date===C.plusDays(today,-1)?'昨天':Number(x.slice(5,7))+'月'+Number(x.slice(8,10))+'日';const ta=String(a||'').slice(11,16),tb=String(b||'').slice(11,16);if(ta&&ta!=='00:00')label+=' '+ta;if(b&&b.slice(0,10)!==date)label+=' → '+Number(b.slice(5,7))+'/'+Number(b.slice(8,10));else if(tb&&ta&&ta!=='00:00'&&tb!=='23:59')label+='–'+tb;return label;};
+L.planText=t=>{const assigned=C.assignedDay(t,C.localDay());if(assigned)return assigned===C.localDay()?'今天':assigned===C.plusDays(C.localDay(),1)?'明天':assigned;const a=t['计划开始时间'],b=t['计划截止时间'];if(!a&&!b)return '未安排';const x=String(a||b),today=C.localDay(),date=x.slice(0,10);let label=date===today?'今天':date===C.plusDays(today,1)?'明天':date===C.plusDays(today,-1)?'昨天':Number(x.slice(5,7))+'月'+Number(x.slice(8,10))+'日';const ta=String(a||'').slice(11,16),tb=String(b||'').slice(11,16);if(ta&&ta!=='00:00')label+=' '+ta;if(b&&b.slice(0,10)!==date)label+=' → '+Number(b.slice(5,7))+'/'+Number(b.slice(8,10));else if(tb&&ta&&ta!=='00:00'&&tb!=='23:59')label+='–'+tb;return label;};
 L.sort=rows=>rows.slice().sort((a,b)=>{const done=Number(C.terminal(a['任务状态']))-Number(C.terminal(b['任务状态']));if(done)return done;const av=a['排序序号'],bv=b['排序序号'];if(av!=null&&bv!=null&&av!==bv)return av-bv;const p={'紧急':0,'高':1,'中':2,'低':3};return (p[a['优先级']]??4)-(p[b['优先级']]??4)||String(a['计划截止时间']||'9999').localeCompare(String(b['计划截止时间']||'9999'))||String(b['创建时间']||'').localeCompare(String(a['创建时间']||''));});
-L.filtered=()=>L.sort(L.tasks().filter(t=>{const f=UI.filter,ds=C.localDay(),deadline=C.day(t['计划截止时间']);if(UI.priority&&t['优先级']!==UI.priority)return false;if(UI.tag&&!L.tags(C.id(t)).includes(UI.tag))return false;if(f==='active'&&C.terminal(t['任务状态']))return false;if(f==='today'&&!C.onDay(t,ds))return false;if(f==='week'&&!C.weekDays(ds).some(d=>C.onDay(t,d)))return false;if(f==='unscheduled'&&(t['计划开始时间']||t['计划截止时间']))return false;if(f==='overdue'&&(!deadline||deadline>=ds||C.terminal(t['任务状态'])))return false;return true;}));
+L.filtered=()=>L.sort(L.tasks().filter(t=>{const f=UI.filter,ds=C.localDay(),deadline=C.deadlineDay(t);if(UI.priority&&t['优先级']!==UI.priority)return false;if(UI.tag&&!L.tags(C.id(t)).includes(UI.tag))return false;if(f==='active'&&C.terminal(t['任务状态']))return false;if(f==='today'&&!(C.assignedDay(t,ds)===ds||C.onDay(t,ds)))return false;if(f==='week'&&!C.weekDays(ds).some(d=>C.assignedDay(t,ds)===d||C.onDay(t,d)))return false;if(f==='unscheduled'&&(C.assignedDay(t,ds)||C.day(t['计划截止时间']||t['计划开始时间'])>=ds||C.day(t['推进结束日'])>=ds))return false;if(f==='overdue'&&(!deadline||deadline>=ds||C.terminal(t['任务状态'])))return false;return true;}));
 L.empty=(title,description,act='capture-focus',label='记下一件事')=>'<div class="empty-state"><div class="empty-mark">'+icon('spark',22)+'</div><h3>'+C.esc(title)+'</h3><p>'+C.esc(description)+'</p>'+(act?'<button class="text-button" data-act="'+act+'">'+icon('plus',14)+C.esc(label)+'</button>':'')+'</div>';
 let toastTimer;L.toast=function(message,action=null,error=false){clearTimeout(toastTimer);$('toastRoot').innerHTML='<div class="toast'+(error?' toast-error':'')+'"><span>'+C.esc(message)+'</span>'+(action?'<button id="toastAction">'+C.esc(action.label)+'</button>':'')+'</div>';if(action)$('toastAction').onclick=action.run;toastTimer=setTimeout(()=>$('toastRoot').innerHTML='',error||action?9000:4500);};
 L.handleError=function(e){if(e.partial&&e.lostSegment){L.save('repair.'+e.taskId,e.lostSegment);L.toast(e.message,{label:'补记',run:()=>L.openLogForm(e.taskId,e.lostSegment)},true);}else if(e.partial&&e.createdTask){L.toast(e.message,{label:'查看任务',run:()=>L.openTask(e.createdTask)},true);}else L.toast(e.message||String(e),null,true);};
@@ -2056,8 +2100,8 @@ function dayExecution(ds){const a=new Date(ds+'T00:00:00').getTime(),b=new Date(
 function renderMonth(rows){const ds=UI.date,today=C.localDay(),days=C.monthDays(ds),maxCards=innerWidth<=640?0:(innerHeight>=900?2:1),dow=['一','二','三','四','五','六','日'];return '<section class="calendar-main"><i class="calendar-reflection" aria-hidden="true"></i><div class="weekdays">'+dow.map((x,i)=>'<span class="'+(i>4?'weekend':'')+'">周'+x+'</span>').join('')+'</div><div class="month-grid" role="grid" aria-label="'+ds.slice(0,7)+'月历" style="--weeks:'+days.length/7+'">'+days.map(date=>{const tasks=rows.filter(t=>C.onDay(t,date)),exec=dayExecution(date),marks=L.store.data.cal.filter(r=>C.day(r['标记日期'])===date),label=C.calendarLabel(date,L.store.data.cal),water=exec.pct.toFixed(1);return '<div class="day marker-'+label.kind+' '+(date.slice(0,7)!==ds.slice(0,7)?'other ':'')+(date===ds?'selected ':'')+(date===today?'today':'')+'" role="gridcell" tabindex="0" data-act="day" data-date="'+date+'" data-marker-kind="'+E(label.kind)+'" aria-selected="'+(date===ds)+'" aria-label="'+date+'，'+E(label.text||'')+'，'+tasks.length+' 项任务，执行 '+E(C.duration(exec.ms))+'" style="--water:'+water+'%"><div class="day-water-fill" data-exec-ms="'+exec.ms+'" title="执行 '+E(C.duration(exec.ms))+'"></div><div class="day-heading">'+(label.kind!=='none'?'<span class="day-marker '+label.kind+'">'+E(label.text)+'</span>':'')+(date===today?'<span class="today-label">今天</span>':'')+'<span class="day-number">'+Number(date.slice(8))+'</span></div>'+tasks.slice(0,maxCards).map(t=>'<button class="cal-task '+L.statusClass(t['任务状态'])+'" data-act="day-timeline" data-date="'+date+'" data-id="'+E(C.id(t))+'" title="'+E(t['任务标题'])+'"><i class="status-dot '+L.statusClass(t['任务状态'])+'"></i><span class="task-name">'+E(t['任务标题'])+'</span></button>').join('')+(tasks.length>maxCards?'<button class="cal-more" data-act="day" data-date="'+date+'">'+(maxCards?'+':'')+tasks.length+'</button>':'')+'<div class="day-dots">'+tasks.slice(0,3).map(t=>'<i class="'+L.statusClass(t['任务状态'])+'"></i>').join('')+'</div></div>';}).join('')+'</div></section>';}
 function renderWeek(rows){return '<section class="calendar-main"><div class="week-grid">'+C.weekDays(UI.date).map(ds=>{const d=new Date(ds+'T12:00:00'),tasks=rows.filter(t=>C.onDay(t,ds));return '<div class="week-column '+(ds===UI.date?'selected':'')+'" data-drop-day="'+ds+'"><button class="week-day-head" data-act="day" data-date="'+ds+'"><small>周'+'日一二三四五六'[d.getDay()]+'</small><span>'+d.getDate()+'</span></button>'+tasks.map(t=>'<button class="week-item '+L.statusClass(t['任务状态'])+'" data-act="open-task" data-id="'+E(C.id(t))+'" draggable="true" data-drag-id="'+E(C.id(t))+'"><time>'+E(L.planText(t))+'</time>'+E(t['任务标题'])+'</button>').join('')+(!tasks.length?'<div class="week-empty">留白</div>':'')+'</div>';}).join('')+'</div></section>';}
 L.renderCalendar=function(rows){return '<div class="calendar-layout">'+renderMonth(rows)+'</div>';};
-function boardCard(t){const id=C.id(t),state=t['任务状态'],tags=L.tags(id),parent=t['父任务ID']&&L.find(t['父任务ID']),kids=L.tasks().filter(x=>x['父任务ID']===id),pr=t['优先级'],desc=C.plain(L.body(t)),overdue=C.day(t['计划截止时间'])&&C.day(t['计划截止时间'])<C.localDay()&&!C.terminal(state);return '<article class="board-card '+L.statusClass(state)+'" data-board-task-id="'+E(id)+'" data-task-id="'+E(id)+'"><div class="card-eyebrow">'+(parent?icon('subtask',10)+'<span title="所属主任务：'+E(parent['任务标题'])+'">'+E(parent['任务标题'].slice(0,16))+'</span>':tags.slice(0,2).map(tag=>'<span class="task-tag">'+E(tag)+'</span>').join(''))+(pr==='高'||pr==='紧急'?'<span class="priority-high">↑ '+E(pr)+'</span>':'')+(state===C.STATUS[4]?'<span class="danger-text push">已结束 · 未完成</span>':'')+'</div><button class="task-title-button" data-act="open-task" data-id="'+E(id)+'">'+E(t['任务标题'])+'</button>'+(desc?'<div class="card-description">'+E(desc)+'</div>':'')+'<div class="card-plan '+(overdue?'overdue':'')+'">'+icon('calendar',12)+E(L.planText(t))+(overdue?' · 已逾期':'')+'</div>'+(kids.length?'<button class="card-subtasks" data-act="open-task" data-id="'+E(id)+'">'+icon('check',11)+kids.filter(k=>k['任务状态']==='完成').length+' / '+kids.length+' 子任务</button>':'')+footer(t)+'</article>';}
-L.renderBoard=function(rows){const states=[C.STATUS[0],C.STATUS[1],C.STATUS[2],C.STATUS[3]];return '<div class="board" aria-label="任务看板">'+states.map((s,i)=>{const group=rows.filter(t=>i===3?C.terminal(t['任务状态']):(t['任务状态']||C.STATUS[0])===s);return '<section class="board-col" data-column="'+i+'" data-drop-status="'+s+'" aria-label="'+C.LABEL[i]+'"><div class="board-heading"><i class="status-dot '+L.statusClass(s)+'"></i>'+C.LABEL[i]+'<span class="count">'+group.length+'</span>'+'</div><div class="board-list" data-board-list-status="'+E(s)+'">'+group.map(boardCard).join('')+(!group.length?'<div class="empty-small" style="text-align:center;padding:22px 12px">'+['一个想法，就可以开始。','选一件事，慢慢做好。','暂时放下，也是一种安排。','完成的事，会在这里留下痕迹。'][i]+'</div>':'')+'</div></section>';}).join('')+'</div>';};
+function boardCard(t){const id=C.id(t),state=C.taskState(t),tags=L.tags(id),parent=t['父任务ID']&&L.find(t['父任务ID']),kids=L.tasks().filter(x=>x['父任务ID']===id),pr=t['优先级'],desc=C.plain(L.body(t)),overdue=C.deadlineDay(t)&&C.deadlineDay(t)<C.localDay()&&!C.terminal(state);return '<article class="board-card '+L.statusClass(state)+'" data-board-task-id="'+E(id)+'" data-task-id="'+E(id)+'"><div class="card-eyebrow">'+(parent?icon('subtask',10)+'<span title="所属主任务：'+E(parent['任务标题'])+'">'+E(parent['任务标题'].slice(0,16))+'</span>':tags.slice(0,2).map(tag=>'<span class="task-tag">'+E(tag)+'</span>').join(''))+(pr==='高'||pr==='紧急'?'<span class="priority-high">↑ '+E(pr)+'</span>':'')+(state===C.STATUS[4]?'<span class="danger-text push">已结束 · 未完成</span>':'')+'</div><button class="task-title-button" data-act="open-task" data-id="'+E(id)+'">'+E(t['任务标题'])+'</button>'+(desc?'<div class="card-description">'+E(desc)+'</div>':'')+'<div class="card-plan '+(overdue?'overdue':'')+'">'+icon('calendar',12)+E(L.planText(t))+(overdue?' · 已逾期':'')+'</div>'+(L.dayPlanningEnabled?.()&&!C.terminal(state)?'<div class="board-quick-assign"><button class="button" data-act="quick-assign" data-offset="0" data-id="'+E(id)+'">今天</button><button class="button" data-act="quick-assign" data-offset="1" data-id="'+E(id)+'">明天</button><button class="button" data-act="plan" data-id="'+E(id)+'">选日期</button></div>':'')+(kids.length?'<button class="card-subtasks" data-act="open-task" data-id="'+E(id)+'">'+icon('check',11)+kids.filter(k=>k['任务状态']==='完成').length+' / '+kids.length+' 子任务</button>':'')+footer(t)+'</article>';}
+L.renderBoard=function(rows){const states=[C.STATUS[0],C.STATUS[1],C.STATUS[2],C.STATUS[3]];return '<div class="board" aria-label="任务看板">'+states.map((s,i)=>{const group=rows.filter(t=>i===3?C.terminal(t['任务状态']):C.taskState(t)===s);return '<section class="board-col" data-column="'+i+'" data-drop-status="'+s+'" aria-label="'+C.LABEL[i]+'"><div class="board-heading"><i class="status-dot '+L.statusClass(s)+'"></i>'+C.LABEL[i]+'<span class="count">'+group.length+'</span>'+'</div><div class="board-list" data-board-list-status="'+E(s)+'">'+group.map(boardCard).join('')+(!group.length?'<div class="empty-small" style="text-align:center;padding:22px 12px">'+['一个想法，就可以开始。','选一件事，慢慢做好。','暂时放下，也是一种安排。','完成的事，会在这里留下痕迹。'][i]+'</div>':'')+'</div></section>';}).join('')+'</div>';};
 L.records=function(){
  const tasks=L.tasks().map(t=>({kind:'task',id:C.id(t),category:'待办',content:C.taskContent(t),title:t['任务标题'],updated:t['创建时间']||'',archived:false,pinned:false,task:t}));
  const notes=L.store.data.notes.map(n=>{const content=n['便签内容']||'',diagram=!!L.isDiagramNote?.(n);return {kind:'note',id:C.id(n),category:n['便签分类']||'记录',content,diagram,title:diagram?L.diagramTitle(content):C.taskTitle(content),updated:n['更新时间']||n['创建时间']||'',archived:n['便签状态']==='已归档',pinned:!!n['置顶'],task:n['关联任务ID']&&L.find(n['关联任务ID'])};});
@@ -2142,7 +2186,7 @@ function buildReport(data,range,now=Date.now()){
   const id=C.id(task),status=task['任务状态']||C.STATUS[0],trashed=!!task['回收站'];
   const deleted=C.stamp(task['删除时间']),time=C.taskTime(task,data.logs,trashed&&Number.isFinite(deleted)?Math.min(now,deleted):now,[range.from,range.to]);
   const created=C.stamp(task['创建时间']),changed=C.stamp(task['状态开始时间']);
-  const completedAt=status==='完成'?C.stamp(task['状态结束时间']||task['状态开始时间']):NaN,completedInRange=inRange(completedAt);
+  const completedAt=status==='完成'?(C.validDate(task['实际完成日期'])?dayStamp(task['实际完成日期']):C.stamp(task['状态结束时间']||task['状态开始时间'])):NaN,completedInRange=inRange(completedAt);
   const linked=notesByTask.get(id)||[],createdInRange=inRange(created),statusChangedInRange=inRange(changed);
   const a=C.day(task['计划开始时间']||task['计划截止时间']),b=C.day(task['计划截止时间']||task['计划开始时间']);
   const plannedInRange=!!a&&a<=range.end&&b>=range.start;
@@ -2298,12 +2342,18 @@ return {periodRange,buildReport,reportMarkdown,attach,chinaDay};
  function weekWeights(days,today){const row=Math.floor(days.indexOf(today)/7);return Array.from({length:Math.ceil(days.length/7)},(_,i)=>i===row?'minmax(76px,1.14fr)':'minmax(68px,1fr)').join(' ');}
  function install(L){const C=L.C,E=C.esc;
   L.renderCalendar=function(rows){const ds=L.UI.date,today=C.localDay(),days=C.monthDays(ds),weights=weekWeights(days,today),currentWeek=Math.floor(days.indexOf(today)/7),dow=['一','二','三','四','五','六','日'];
-   const cells=days.map((date,index)=>{const count=rows.filter(t=>C.onDay(t,date)).length,start=new Date(date+'T00:00:00').getTime(),end=new Date(C.plusDays(date,1)+'T00:00:00').getTime(),sum=C.summary(L.tasks(),L.store.data.logs,Date.now(),[start,end]),ms=sum.unique,pct=Math.max(0,Math.min(100,ms/(8*60*60*1000)*100));
-    const user=C.calendarLabel(date,L.store.data.cal),official=holiday(date),label=user.kind!=='none'&&user.kind!=='weekend'?user:official||user,term=solarTerm(date),moon=lunar(date),details=[label.text,term,moon].filter(Boolean).join(' · '),classes=['day','marker-'+label.kind,date.slice(0,7)!==ds.slice(0,7)?'other':'',date===ds?'selected':'',date===today?'today':'',date<today?'past':date>today?'future':'',Math.floor(index/7)===currentWeek?'current-week':''].filter(Boolean).join(' ');
+   const planning=L.dayPlanningEnabled?.();
+   L.loadCalendarWeather?.(days[0]);
+   if(days.at(-1).slice(0,7)!==days[0].slice(0,7))L.loadCalendarWeather?.(ds);
+   if(days.at(-1).slice(0,7)!==ds.slice(0,7))L.loadCalendarWeather?.(days.at(-1));
+   const cells=days.map((date,index)=>{const start=new Date(date+'T00:00:00').getTime(),end=new Date(C.plusDays(date,1)+'T00:00:00').getTime(),sum=C.summary(L.tasks(),L.store.data.logs,Date.now(),[start,end]),ms=sum.unique,pct=Math.max(0,Math.min(100,ms/(8*60*60*1000)*100)),timed=new Set(sum.rows.map(row=>C.id(row.task))),count=rows.filter(t=>planning?C.dayLane(t,date,today,timed.has(C.id(t))):C.onDay(t,date)).length;
+    const thisWeek=Math.floor(index/7)===currentWeek,weekStart=thisWeek&&index%7===0,weather=L.dayWeather?.(date)?.label,events=L.userDayEvents?.(date)||[],eventNames=events.map(row=>row['标记标题']).join('、');
+    const user=C.calendarLabel(date,L.store.data.cal),official=holiday(date),label=user.kind!=='none'&&user.kind!=='weekend'?user:official||user,term=solarTerm(date),moon=lunar(date),details=[thisWeek?'本周':'',label.text,term,moon,weather,eventNames].filter(Boolean).join(' · '),classes=['day','marker-'+label.kind,date.slice(0,7)!==ds.slice(0,7)?'other':'',date===ds?'selected':'',date===today?'today':'',date<today?'past':date>today?'future':'',thisWeek?'current-week':''].filter(Boolean).join(' ');
     return '<div class="'+classes+'" role="gridcell" tabindex="0" data-act="day" data-date="'+date+'" data-marker-kind="'+E(label.kind)+'" aria-selected="'+(date===ds)+'" aria-label="'+date+'，'+E(details)+'，'+count+' 项任务，执行 '+E(C.duration(ms))+'" style="--water:'+pct.toFixed(1)+'%">'
       +'<div class="day-water-fill" data-exec-ms="'+ms+'" title="执行 '+E(C.duration(ms))+'"></div><div class="day-heading">'
       +(label.kind!=='none'?'<span class="day-marker '+E(label.kind)+'" title="'+E(label.text)+'"><span class="calendar-marker-full">'+E(label.text)+'</span><span class="calendar-marker-compact">'+E(compactMarker(label.kind))+'</span></span>':'')
-      +(date===today?'<span class="calendar-today-icon" title="今天" aria-label="今天">'+L.icon('today',12)+'</span>':'')+'<span class="day-number">'+Number(date.slice(8))+'</span></div>'
+      +(weekStart?'<span class="calendar-current-label">本周</span>':date===today?'<span class="calendar-today-icon" title="今天" aria-label="今天">'+L.icon('today',12)+'</span>':'')+'<span class="day-number">'+Number(date.slice(8))+'</span></div>'
+      +(weather||events.length?'<div class="calendar-day-events">'+(weather?'<span class="calendar-weather-mark" title="'+E(weather)+'">'+E(weather==='雨雪'?weather:weather.slice(1))+'</span>':'')+(events.length?'<span class="calendar-event-mark" title="'+E(eventNames)+'">'+(events.length>1?events.length+'件':E(events[0]['标记类型']==='生日'?'生日':'事件'))+'</span>':'')+'</div>':'')
       +'<div class="calendar-day-meta"><div class="calendar-day-details"><div class="calendar-lunar" title="'+E([term,moon].filter(Boolean).join(' · '))+'">'+E(term||moon)+'</div>'
       +(['holiday','workday'].includes(label.kind)?'<div class="calendar-holiday-caption" aria-hidden="true">'+E(label.text)+'</div>':'')+'</div>'
       +'<span class="calendar-task-count'+(count?'':' empty')+'" aria-hidden="true" title="'+count+' 项任务">'+count+' 项</span></div></div>';}).join('');
@@ -2333,6 +2383,197 @@ L.createSwipeTabs=function(host,options){
  owner.addEventListener('pointerup',up);owner.addEventListener('pointercancel',cancel);
  return {get active(){return !!(gesture||timer);},go(index){if(dead||timer||gesture||!Number.isInteger(index)||index<0||index>=getCount()||index===getIndex())return;gesture={target:index,direction:index>getIndex()?1:-1};prepare(index,gesture.direction);move(0);void current.offsetWidth;settle(index);},destroy(){dead=true;const g=gesture;gesture=null;if(g?.captureTarget)try{g.captureTarget.releasePointerCapture(g.id);}catch{}cleanup();owner.removeEventListener('pointerup',up);owner.removeEventListener('pointercancel',cancel);for(const target of targets){target.removeEventListener('pointerdown',down);target.removeEventListener('pointermove',motion);target.removeEventListener('pointerup',up);target.removeEventListener('pointercancel',cancel);target.removeEventListener('lostpointercapture',lostCapture);target.removeEventListener('click',click,true);}}};
 };})();
+
+(function(){'use strict';
+const L=window.OneDayLite,{C,icon}=L,E=C.esc;
+const enabled=()=>L.store.schemaHasTaskField('分配日期');
+L.dayPlanningEnabled=enabled;
+
+L.assignTaskDay=async function(id,date){
+ const task=L.find(id);
+ if(!task||C.terminal(task['任务状态']))throw Error('只能分配未完成的任务');
+ if(date&&(!C.validDate(date)||date<C.localDay()))throw Error('分配日期不能早于今天');
+ return L.store.patch('tasks',id,{'分配日期':{date:date||null}},task,{guardFields:['任务状态']});
+};
+L.markDayProgress=async function(id,date=C.localDay()){
+ const task=L.find(id);
+ if(!task||C.terminal(task['任务状态']))throw Error('只能为未完成的任务记录推进');
+ if(!C.validDate(date)||date>C.localDay())throw Error('推进日期不能在未来');
+ const dates=C.progressDays(task);
+ if(dates.includes(date))return task;
+ const props={'推进日期':{text:[...dates,date].sort().join(',')}};
+ if(task['任务状态']===C.STATUS[0])props['轻量进行中']={checkbox:true};
+ return L.store.patch('tasks',id,props,task,{guardFields:['任务状态']});
+};
+L.openCompletionDay=function(id){
+ const task=L.find(id);
+ if(task?.['任务状态']!=='完成')return;
+ const today=C.localDay(),date=C.completedDay(task)||today;
+ L.dialog({title:'修改完成日期',body:'<label class="form-label">实际做完的那一天<input class="input" type="date" data-completion-day value="'+E(date)+'" max="'+today+'" required></label>',footer:'<button class="button primary" data-save-completion>保存</button>',onMount:d=>{
+  d.on('[data-save-completion]','click',e=>L.run(async()=>{
+   const value=d.q('[data-completion-day]').value;
+   if(!C.validDate(value)||value>C.localDay())throw Error('请选择今天或更早的日期');
+   await L.store.patch('tasks',id,{'实际完成日期':{date:value}},task,{guardFields:['任务状态','状态开始时间']});
+   d.close();L.toast('已记到 '+value);
+  },e.currentTarget));
+ }});
+};
+L.openDayAssignment=function(id){
+ if(!enabled())return L.openPlan(id);
+ const task=L.find(id);
+ if(!task||C.terminal(task['任务状态']))return;
+ const today=C.localDay(),tomorrow=C.plusDays(today,1),assigned=C.assignedDay(task,today),field=(name,label,value,min='')=>'<label class="form-label">'+label+'<input class="input" type="date" data-field="'+name+'" value="'+E(C.day(value))+'"'+(min?' min="'+min+'"':'')+'></label>';
+ L.dialog({title:'安排任务',body:'<div class="form-stack"><div class="day-quick-options"><button class="button" data-day-shortcut="'+today+'">今天</button><button class="button" data-day-shortcut="'+tomorrow+'">明天</button><button class="button" data-day-shortcut="">清除单日分配</button></div>'+field('day','选日期',assigned,today)+'<details><summary>截止日与推进区间</summary><div class="form-stack day-assignment-extra">'+field('deadline','截止日',task['最后期限'])+'<div class="form-two">'+field('from','推进开始日',task['推进开始日'])+field('to','推进结束日',task['推进结束日'])+'</div></div></details></div>',footer:'<button class="button" data-timed-assignment>安排具体时刻</button><button class="button primary" data-save-assignment>保存</button>',onMount:d=>{
+  d.element.addEventListener('click',e=>{const short=e.target.closest('[data-day-shortcut]');if(short)L.run(async()=>{await L.assignTaskDay(id,short.dataset.dayShortcut);d.close();},short);});
+  d.on('[data-save-assignment]','click',e=>L.run(async()=>{
+   const read=name=>d.q('[data-field="'+name+'"]').value;
+   const date=read('day'),deadline=read('deadline'),from=read('from'),to=read('to');
+   if([date,deadline,from,to].some(v=>v&&!C.validDate(v))||date&&date<C.localDay())throw Error('请选择有效的日期，单日分配不能早于今天');
+   if((from||to)&&(!from||!to||from>to))throw Error('请选择完整的推进区间，结束日不能早于开始日');
+   const props={'分配日期':{date:date||null},'最后期限':{date:deadline||null},'推进开始日':{date:from||null},'推进结束日':{date:to||null}};
+   const changes=C.diffProps(props,task);
+   if(Object.keys(changes).length)await L.store.patch('tasks',id,changes,task,{guardFields:['任务状态']});
+   d.close();
+  },e.currentTarget));
+  d.on('[data-timed-assignment]','click',async()=>{await d.close();L.openPlan(id,{date:assigned||today});});
+ }});
+};
+
+L.openDayBoard=function(date){
+ if(!enabled())return L.openDayTimeline(date);
+ let unsubscribe,query='',picking=false;
+ const today=C.localDay();
+ const d=L.dialog({title:date===today?'今天 · '+date:date,wide:true,body:'<div class="day-board-content" data-day-board></div>',footer:'<button class="button" data-day-events>'+icon('calendar',14)+'事件与天气</button><button class="button" data-day-clock>'+icon('clock',14)+'时间轴</button>'+(date>=today?'<button class="button primary" data-day-add>'+icon('plus',14)+'加入任务</button>':''),onMount:d=>{
+  const button=(action,label,id)=>'<button class="button" data-day-action="'+action+'" data-id="'+E(id)+'">'+label+'</button>';
+  const paint=()=>{
+   const root=d.q('[data-day-board]');if(!root?.isConnected)return;
+   const now=C.localDay(),rows=L.sort(L.tasks()),groups={todo:[],doing:[],done:[]},available=[],visible=new Set(L.filtered().map(C.id));
+   const start=new Date(date+'T00:00:00').getTime(),end=new Date(C.plusDays(date,1)+'T00:00:00').getTime(),timed=new Set(C.summary(rows,L.store.data.logs,Date.now(),[start,end]).rows.map(row=>C.id(row.task)));
+   for(const task of rows){const lane=C.dayLane(task,date,now,timed.has(C.id(task)));if(lane){if(visible.has(C.id(task)))groups[lane].push(task);}else if(!C.terminal(task['任务状态']))available.push(task);}
+   const card=(task,lane)=>{
+    const id=C.id(task),deadline=C.deadlineDay(task),advanced=timed.has(id)||C.progressDays(task).includes(date),open=!C.terminal(task['任务状态']);
+    return '<div class="day-board-card"><button class="day-board-name" data-day-action="open" data-id="'+E(id)+'">'+E(task['任务标题'])+'</button>'
+     +(open&&deadline?'<small class="'+(deadline<now?'danger-text':'muted')+'">'+(deadline<now?'逾期 ':'截止 ')+E(deadline)+'</small>':'')
+     +(advanced&&lane==='doing'?'<small>已推进</small>':'')+'<div class="day-board-card-actions">'
+     +(lane==='done'?button('completion','改日期',id):lane==='pick'?button('assign','加入这天',id):open?
+       (date===now&&!advanced?button('progress','今天推进了',id):'')+(date===now?button('done','完成',id):'')+(date>=now?button('reschedule','调整安排',id):''):'')+'</div></div>';
+   };
+   const sections=[['todo','待办'],['doing',date<now?'已推进':'进行中'],['done','已完成']];
+   const inWindow=available.filter(t=>t['推进开始日']&&t['推进结束日']&&C.day(t['推进开始日'])<=date&&C.day(t['推进结束日'])>=date);
+   root.innerHTML=sections.filter(([lane])=>date>=now||lane!=='todo').map(([lane,label])=>'<section class="day-board-lane"><h3>'+label+' <span class="count">'+groups[lane].length+'</span></h3>'+(groups[lane].map(t=>card(t,lane)).join('')||'<p class="hint">暂无</p>')+'</section>').join('')
+    +(date>=now&&inWindow.length?'<section class="day-board-lane"><h3>可推进 <span class="count">'+inWindow.length+'</span></h3>'+inWindow.map(t=>card(t,'pick')).join('')+'</section>':'')
+    +(date>=now&&picking?'<section class="day-board-lane day-board-picker"><div class="day-board-picker-heading"><h3>从未完成中选择</h3><button class="button" data-day-action="new">新建待办</button></div><input class="input" type="search" aria-label="搜索未完成任务" placeholder="搜索任务" data-day-search value="'+E(query)+'"><div data-day-results></div></section>':'');
+   const results=root.querySelector('[data-day-results]');
+   if(results)results.innerHTML=available.map(t=>{const title=String(t['任务标题']||'').toLocaleLowerCase();return '<div data-pick-title="'+E(title)+'"'+(title.includes(query)?'':' hidden')+'>'+card(t,'pick')+'</div>';}).join('')||'<p class="hint">没有可加入的任务</p>';
+  };
+  d.element.addEventListener('input',e=>{if(e.target.matches('[data-day-search]')){query=e.target.value.trim().toLocaleLowerCase();d.qa('[data-pick-title]').forEach(row=>row.hidden=!row.dataset.pickTitle.includes(query));}});
+  d.element.addEventListener('click',async e=>{
+   const b=e.target.closest('[data-day-action]');if(!b)return;
+   const {dayAction:action,id}=b.dataset;
+   if(action==='open'){await d.close();L.openTask(id);}
+   if(action==='new')L.newTaskDialog({date});
+   if(action==='completion')L.openCompletionDay(id);
+   if(action==='reschedule')L.openDayAssignment(id);
+   if(action==='assign'||action==='progress'||action==='done')L.run(async()=>{
+    if(action==='assign')await L.assignTaskDay(id,date);
+    if(action==='progress')await L.markDayProgress(id,date);
+    if(action==='done')await L.changeStatus(id,'完成');
+    paint();
+   },b);
+  });
+  d.on('[data-day-add]','click',()=>{picking=!picking;paint();const search=d.q('[data-day-search]');if(search){search.scrollIntoView({block:'nearest'});search.focus({preventScroll:true});}});
+  d.on('[data-day-clock]','click',async()=>{await d.close();L.openDayTimeline(date);});
+  d.on('[data-day-events]','click',()=>L.openDayEvents(date));
+  L.refreshDayBoard=paint;unsubscribe=L.store.subscribe(paint);paint();
+ },onClose:()=>{L.refreshDayBoard=null;unsubscribe?.();}});
+ return d;
+};
+})();
+
+(function(){'use strict';
+const L=window.OneDayLite,{C,icon}=L,E=C.esc;
+const eventTypes=['生日','特殊事件'];
+let city=L.read('calendar.weather.city'),recent=null,history=new Map();
+L.userDayEvents=date=>L.store.data.cal.filter(row=>{
+ const saved=C.day(row['标记日期']);
+ return eventTypes.includes(row['标记类型'])&&(saved===date||row['每年重复']&&saved<date&&saved.slice(5)===date.slice(5));
+});
+L.dayWeather=date=>recent?.days.get(date)||history.get(date.slice(0,7))?.days.get(date);
+async function weatherJson(host,path,params){
+ const res=await fetch('https://'+host+'.open-meteo.com/'+path+'?'+new URLSearchParams(params),{signal:AbortSignal.timeout(12000)});
+ if(!res.ok)throw Error('天气服务暂时不可用');
+ return res.json();
+}
+L.loadCalendarWeather=function(date){
+ if(!city)return;
+ const today=C.localDay(),cutoff=C.plusDays(today,-15),month=date.slice(0,7),first=month+'-01',last=C.plusDays(C.shiftMonth(first,1),-1);
+ const place=city,common={latitude:city.latitude,longitude:city.longitude,timezone:city.timezone};
+ const load=(cache,host,path,params)=>{
+  weatherJson(host,path,params).then(({daily})=>{
+   if(!Array.isArray(daily?.time))throw Error('天气数据暂不可用');
+   for(const [i,value] of daily.time.entries()){
+    if(!C.validDate(value))continue;
+    const snow=daily.snowfall_sum?.[i],rain=Number(daily.rain_sum?.[i]||0)+Number(daily.showers_sum?.[i]||0);
+    cache.days.set(value,{label:snow>=0.1?(rain>=0.1?'雨雪':'下雪'):rain>=0.1?'下雨':'',known:snow!=null||daily.rain_sum?.[i]!=null});
+   }
+  }).catch(()=>{cache.failed=true;}).finally(()=>{if(city===place){L.render();L.refreshDayWeather?.();}});
+ };
+ if(last>=C.plusDays(today,-14)&&first<=C.plusDays(today,15)&&(!recent||recent.until<Date.now())){
+  recent={until:Date.now()+1800000,days:new Map()};
+  load(recent,'api','v1/forecast',{...common,daily:'rain_sum,showers_sum,snowfall_sum',past_days:14,forecast_days:16});
+ }
+ if(first<=cutoff&&!history.has(month)){
+  const cache={days:new Map()};history.set(month,cache);
+  load(cache,'archive','v1/archive',{...common,daily:'rain_sum,snowfall_sum',start_date:first,end_date:last<cutoff?last:cutoff});
+ }
+};
+L.openCalendarWeather=function(){
+ L.dialog({title:'城市天气',body:'<div class="form-stack"><p class="hint">'+(city?'当前城市：'+E(city.name):'选择城市后，月历会自动显示雨雪。城市设置保存在本设备。')+'</p><form data-weather-search class="row"><input class="input" aria-label="城市名称" placeholder="输入城市名" maxlength="80" required><button class="button" type="submit">搜索</button></form><div data-city-results></div><p class="hint">天气来源 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>。未来天气为预报。</p></div>',footer:city?'<button class="button" data-weather-off>关闭自动天气</button>':'',onMount:d=>{
+  const update=value=>{city=value;recent=null;history=new Map();L.save('calendar.weather.city',city);L.render();L.refreshDayWeather?.();d.close();};
+  let choices=[];
+  d.on('[data-weather-search]','submit',event=>{
+   event.preventDefault();const form=event.currentTarget;
+   L.run(async()=>{
+    const name=form.querySelector('input').value.trim();if(name.length<2)throw Error('请输入至少两个字符');
+    const data=await weatherJson('geocoding-api','v1/search',{name,count:8,language:'zh'});
+    choices=(data.results||[]).filter(row=>Number.isFinite(row.latitude)&&Number.isFinite(row.longitude)&&row.timezone);
+    const target=d.q('[data-city-results]');if(!target)return;
+    target.innerHTML=choices.map((row,i)=>'<button class="menu-item" data-weather-choice="'+i+'">'+E([row.name,row.admin1,row.country].filter(Boolean).join(' · '))+'</button>').join('')||'<p class="hint">未找到城市，可试试拼音。</p>';
+   },form.querySelector('button'));
+  });
+  d.element.addEventListener('click',e=>{const b=e.target.closest('[data-weather-choice]');if(b){const {name,latitude,longitude,timezone}=choices[Number(b.dataset.weatherChoice)];update({name,latitude,longitude,timezone});}});
+  d.on('[data-weather-off]','click',()=>update(null));
+ }});
+};
+
+L.openDayEvents=function(date){
+ let editing=null;
+ const dialog=L.dialog({title:date+' · 事件与天气',body:'<div class="form-stack"><div data-weather-summary></div><div data-day-event-list></div><form class="form-stack" data-event-form><label class="form-label">事件名称<input class="input" maxlength="100" placeholder="例如 小林生日" required data-event-title></label><label class="form-label">类型<select class="input" data-event-type><option>特殊事件</option><option>生日</option></select></label><label class="row"><input type="checkbox" data-event-repeat> 每年重复</label><div class="row"><button type="submit" class="button primary" data-event-save>添加事件</button><button type="button" class="button" data-event-reset hidden>取消编辑</button></div></form></div>',onMount:d=>{
+  const paintWeather=()=>{
+   const host=d.q('[data-weather-summary]');if(!host?.isConnected)return;
+   const weather=L.dayWeather(date),failed=recent?.failed||history.get(date.slice(0,7))?.failed;
+   const description=!city?'设置城市后自动显示雨雪':city.name+' · '+(weather?.known?((date>=C.localDay()?'预报：':'历史天气：')+(weather.label||'无雨雪')):failed?'天气暂不可用':'暂无天气数据');
+   host.innerHTML='<div class="row day-weather-summary"><span>'+E(description)+'</span><button class="button" data-act="calendar-weather">'+(city?'更换城市':'设置城市')+'</button></div>';
+  };
+  const paint=()=>{d.q('[data-day-event-list]').innerHTML=L.userDayEvents(date).map(row=>'<div class="day-event-record"><div><strong>'+E(row['标记标题'])+'</strong><small>'+E(row['标记类型'])+(row['每年重复']?' · 每年重复':'')+'</small></div><button class="button" data-event-edit="'+E(C.id(row))+'">编辑</button></div>').join('')||'<p class="hint">这天还没有手动事件。</p>';};
+  const edit=row=>{editing=row;d.q('[data-event-title]').value=row?.['标记标题']||'';d.q('[data-event-type]').value=row?.['标记类型']||'特殊事件';d.q('[data-event-repeat]').checked=!!row?.['每年重复'];d.q('[data-event-save]').textContent=row?'保存修改':'添加事件';d.q('[data-event-reset]').hidden=!row;};
+  d.on('[data-event-reset]','click',()=>edit(null));
+  d.on('[data-event-type]','change',e=>{if(e.target.value==='生日')d.q('[data-event-repeat]').checked=true;});
+  d.element.addEventListener('click',e=>{const b=e.target.closest('[data-event-edit]');if(b){edit(L.store.get('cal',b.dataset.eventEdit));d.q('[data-event-title]').focus();}});
+  d.on('[data-event-form]','submit',e=>{
+   e.preventDefault();L.run(async()=>{
+    const title=d.q('[data-event-title]').value.trim(),type=d.q('[data-event-type]').value;
+    if(!title||!eventTypes.includes(type))throw Error('请填写事件名称');
+    const props={'标记日期':{date:editing?.['标记日期']||date+'T00:00:00Z'},'标记类型':{select:type},'标记标题':{text:title},'每年重复':{checkbox:d.q('[data-event-repeat]').checked}};
+    if(editing)await L.store.patch('cal',C.id(editing),props,editing);else await L.store.add('cal',props);
+    edit(null);paint();L.toast('事件已保存');
+   },d.q('[data-event-save]'));
+  });
+  L.refreshDayWeather=paintWeather;L.loadCalendarWeather(date);paintWeather();paint();
+ },onClose:()=>{L.refreshDayWeather=null;}});
+ return dialog;
+};
+})();
 </script><script>/* Pointer-driven Kanban reorder with live placeholder + FLIP displacement. */
 (function(root){'use strict';
 const M=root.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -2347,7 +2588,7 @@ function mount(root,L){if(!root)return {destroy(){}};let state=null,pending=null
  function start(e){const p=pending;if(!p||state)return;const card=p.card,r=card.getBoundingClientRect(),sourceList=card.closest('.board-list'),sourceCol=card.closest('.board-col'),task=L.find(card.dataset.boardTaskId);if(!sourceList||!sourceCol||!task)return cancel();
   const placeholder=document.createElement('div');placeholder.className='board-drop-placeholder';placeholder.style.height=Math.max(36,r.height)+'px';sourceList.insertBefore(placeholder,card);card.classList.add('board-drag-source');card.style.visibility='hidden';
   const ghost=card.cloneNode(true);ghost.className=card.className.replace('board-drag-source','')+' board-drag-ghost';ghost.removeAttribute('data-board-task-id');ghost.style.visibility='visible';Object.assign(ghost.style,{position:'fixed',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px',margin:'0',zIndex:'160',pointerEvents:'none'});document.body.append(ghost);
-  state={id:card.dataset.boardTaskId,card,placeholder,ghost,sourceList,targetList:sourceList,sourceStatus:task['任务状态']||L.C.STATUS[0],offsetX:e.clientX-r.left,offsetY:e.clientY-r.top,lastX:e.clientX,lastY:e.clientY};root.classList.add('is-sorting');sourceList.classList.add('board-list-source','board-list-target');
+  state={id:card.dataset.boardTaskId,card,placeholder,ghost,sourceList,targetList:sourceList,sourceStatus:L.C.taskState(task),offsetX:e.clientX-r.left,offsetY:e.clientY-r.top,lastX:e.clientX,lastY:e.clientY};root.classList.add('is-sorting');sourceList.classList.add('board-list-source','board-list-target');
  }
  function listAt(x,y){const el=document.elementFromPoint(x,y);const list=el?.closest?.('.board-list');if(list&&root.contains(list))return list;const col=el?.closest?.('.board-col');return col&&root.contains(col)?col.querySelector('.board-list'):null;}
  function movePlaceholder(list,y){if(!state||!list)return;const before=rects(root),cards=[...list.querySelectorAll(':scope > [data-board-task-id]:not(.board-drag-source)')];let ref=null;for(const c of cards){const r=c.getBoundingClientRect();if(y<r.top+r.height/2){ref=c;break;}}
@@ -2357,7 +2598,7 @@ function mount(root,L){if(!root)return {destroy(){}};let state=null,pending=null
  function autoScroll(x,y){if(!state)return;const list=state.targetList,lr=list?.getBoundingClientRect();if(lr){if(y<lr.top+38)list.scrollTop-=18;else if(y>lr.bottom-38)list.scrollTop+=18;}const rr=root.getBoundingClientRect();if(x<rr.left+42)root.scrollLeft-=18;else if(x>rr.right-42)root.scrollLeft+=18;}
  function move(e){if(pending&&!state){if(Math.hypot(e.clientX-pending.x,e.clientY-pending.y)<7)return;start(e);}if(!state)return;e.preventDefault();state.lastX=e.clientX;state.lastY=e.clientY;state.ghost.style.left=(e.clientX-state.offsetX)+'px';state.ghost.style.top=(e.clientY-state.offsetY)+'px';const list=listAt(e.clientX,e.clientY);if(list)movePlaceholder(list,e.clientY);autoScroll(e.clientX,e.clientY);}
  function desired(list,id,placeholder){const out=[];for(const n of list.children){if(n===placeholder){out.push(id);continue;}if(n.matches?.('[data-board-task-id]')&&!n.classList.contains('board-drag-source'))out.push(n.dataset.boardTaskId);}return out;}
- async function persist(snapshot){const {id,sourceStatus,targetStatus,sourceIds,targetIds,same}=snapshot;const before=L.find(id);if(!before)return;if(targetStatus!==sourceStatus){await L.changeStatus(id,targetStatus);const changed=L.find(id);if(!changed||changed['任务状态']!==targetStatus)return;}
+ async function persist(snapshot){const {id,sourceStatus,targetStatus,sourceIds,targetIds,same}=snapshot;const before=L.find(id);if(!before)return;if(targetStatus!==sourceStatus){await L.changeStatus(id,targetStatus);const changed=L.find(id);if(!changed||L.C.taskState(changed)!==targetStatus)return;}
   const groups=same?[targetIds]:[sourceIds,targetIds];for(const group of groups){for(let i=0;i<group.length;i++){const tid=group[i],task=L.find(tid);if(!task||Number(task['排序序号'])===i)continue;await L.store.patch('tasks',tid,{'排序序号':{number:i}},task);}}
  }
  function up(e){if(pending&&!state){detach();pending=null;return;}if(!state)return;const s=state,targetList=s.targetList||s.sourceList,targetCol=targetList.closest('.board-col'),targetStatus=targetCol?.dataset.dropStatus||s.sourceStatus,same=targetList===s.sourceList,sourceIds=same?[]:ids(s.sourceList,s.id),targetIds=desired(targetList,s.id,s.placeholder);const snap={id:s.id,sourceStatus:s.sourceStatus,targetStatus,sourceIds,targetIds,same};clearVisual(true);cleanup();L.run(()=>persist(snap));}
@@ -2491,6 +2732,7 @@ L.openTask=async function(id,{details=false}={}){if(L.detail&&UI.detailId===id&&
  },{unifiedContent:!canvas});
  const detail={element:el,session,previous,refresh(){const t=L.find(id);if(!t)return;session.sync(t);const state=t['任务状态']||C.STATUS[0],time=L.time(id),parent=t['父任务ID']&&L.find(t['父任务ID']);q('#detailBreadcrumb').innerHTML=icon('folder',13)+(parent?'<button data-act="open-task" data-id="'+E(C.id(parent))+'">'+E(parent['任务标题'])+'</button>'+icon('chevronRight',12):'任务');
  q('#detailMeta').innerHTML='<button class="pill '+L.statusClass(state)+'" data-act="status-menu" data-id="'+E(id)+'"><i class="status-dot '+L.statusClass(state)+'"></i>'+L.statusLabel(state)+icon('chevronDown',11)+'</button><button class="meta-button" data-act="plan" data-id="'+E(id)+'">'+icon('calendar',12)+E(L.planText(t))+'</button><button class="meta-button" data-act="priority" data-id="'+E(id)+'">'+icon('arrowUp',11)+E(t['优先级']||'优先级')+'</button><button class="meta-button" data-act="tags" data-id="'+E(id)+'">'+icon('tag',11)+E(L.tags(id).join(' · ')||'标签')+'</button>';
+ if(L.dayPlanningEnabled?.()){q('#detailMeta').insertAdjacentHTML('beforeend',state==='完成'?'<button class="meta-button" data-act="completion-day" data-id="'+E(id)+'">完成 · '+E(C.completedDay(t)||'日期')+'</button>':!C.terminal(state)?'<button class="meta-button" data-act="progress-day" data-id="'+E(id)+'">今天推进了</button>':'');}
  q('#detailLongRun').innerHTML=time.running&&Date.now()-time.runningSince>4*3600000?'<div class="long-run">这次已连续进行 '+C.duration(Date.now()-time.runningSince)+'。离开页面不会自动暂停，可能忘记结束计时。<button class="text-button" data-act="correct-current" data-id="'+E(id)+'">修正本次时间</button></div>':'';
  const kids=L.sort(L.tasks().filter(k=>k['父任务ID']===id));q('#detailSubtasks').innerHTML='<div class="section-title">拆成小步 '+(kids.length?'<span class="count">'+kids.filter(k=>k['任务状态']==='完成').length+'/'+kids.length+'</span>':'')+'<button class="text-button" data-act="new-subtask" data-id="'+E(id)+'">'+icon('plus',12)+'添加</button></div>'+kids.map(k=>'<div class="subtask-row"><button class="subtask-check '+(k['任务状态']==='完成'?'done':'')+'" data-act="status" data-id="'+E(C.id(k))+'" data-next="'+(k['任务状态']==='完成'?C.STATUS[0]:'完成')+'" aria-label="'+(k['任务状态']==='完成'?'重开':'完成')+'子任务">'+(k['任务状态']==='完成'?'✓':'')+'</button><button class="sub-title '+(k['任务状态']==='完成'?'done':'')+'" data-act="open-task" data-id="'+E(C.id(k))+'">'+E(k['任务标题'])+'</button><span class="muted small">'+C.duration(L.time(C.id(k)).doing)+'</span></div>').join('');
  const notes=L.notes(id);q('#recordCount').textContent=notes.length?notes.length+' 条记录':'';q('#taskWorklogs').innerHTML=notes.map(n=>'<article class="work-record"><div class="work-record-head"><span>'+E(L.dateText(n['创建时间'],true))+'</span><span>· '+E(n['便签分类']||'记录')+'</span><button data-act="open-note" data-id="'+E(C.id(n))+'">编辑</button></div><div class="work-record-body">'+(L.isDiagramNote?.(n)?L.diagramPreview(n['便签内容']):E(n['便签内容']))+'</div></article>').join('')||'<p class="empty-small">不必等到完成。一句进展，也能让下次接续更轻松。</p>';
@@ -2559,9 +2801,9 @@ L.openCreationSheet=function({date='',parent='',start='',end=''}={}){
  const d=L.dialog({title:parent?'添加子记录':'写下一条记录',wide:true,body:'<div class="creation-controls-row"><div class="record-category-control"><div class="record-category-label"><strong>'+icon('layers',14)+'记录分类</strong></div><div class="record-category-options" role="group" aria-label="记录分类">'+categories.map((name,i)=>'<button type="button" data-record-category="'+i+'" '+(parent&&i?'disabled':'')+'>'+icon(['inbox','spark','note','quote'][i],13)+E(name)+'</button>').join('')+'</div></div><div class="task-duration-control" id="newRecordDuration"><label for="newTaskDuration"><span>'+icon('timer',14)+'计划干多久</span><output id="newTaskDurationLabel" for="newTaskDuration"></output></label><input type="range" id="newTaskDuration" min="10" max="480" step="10" value="'+estimate+'" aria-describedby="newTaskTiming"><div class="duration-scale"><span>10 分钟</span><span>8 小时</span></div></div></div><button type="button" class="button" id="newTaskCanvas">'+icon('layers',16)+'画布规划</button><div class="form-stack"><div class="creation-content-label"><strong>'+icon('edit',14)+'写下内容</strong><span>第一行作为列表标题</span></div><div id="newTaskEditorHost" class="live-md-editor creation-editor"></div><p class="hint task-timing-hint" id="newTaskTiming"></p><div id="newTaskScheduleConflict" hidden></div></div>',footer:'<button class="button primary" id="newTaskSave">添加</button>',onMount:d=>{
   const q=s=>d.q(s),attachments=window.OneDayLiteAttachments?.create(L.store);prompt=L.createSchedulePrompt(d,'#newTaskScheduleConflict');
   q('#newTaskDuration').value=String(estimate);
-  const timing=minutes=>{if(!planned)return{};const total=toMin(start)+minutes;return{date,start,endDate:C.plusDays(date,Math.floor(total/1440)),end:scheduleTime(total%1440)};};
+  const timing=minutes=>{if(!planned)return date&&L.dayPlanningEnabled?.()?{assignDate:date}:{};const total=toMin(start)+minutes;return{date,start,endDate:C.plusDays(date,Math.floor(total/1440)),end:scheduleTime(total%1440)};};
   function persist(){const saved=draft.set({body:editor?.getValue()??content,category,estimate:Number(q('#newTaskDuration').value),parent});if(saved!==false&&legacyKey&&C.same(L.read(legacyKey,{}),legacy))L.remove(legacyKey);return saved;}
-  function paint(){const minutes=Number(q('#newTaskDuration').value),plan=timing(minutes),actionable=category==='待办';q('#newRecordDuration').hidden=!actionable;q('#newTaskCanvas').hidden=!actionable;d.root.dataset.category=category;d.qa('[data-record-category]').forEach(button=>{const on=Number(button.dataset.recordCategory)===categories.indexOf(category);button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));});q('#newTaskDurationLabel').textContent=C.duration(minutes*60000);q('#newTaskDuration').setAttribute('aria-valuetext',C.duration(minutes*60000));q('#newTaskTiming').textContent=!actionable?'添加到记录库 · 需要行动时可转为待办':planned?'安排在 '+date+' '+start+' → '+(plan.endDate!==date?plan.endDate+' ':'')+plan.end:'添加到记录库与待办 Coverflow，之后可拖到时间轴安排。';}
+  function paint(){const minutes=Number(q('#newTaskDuration').value),plan=timing(minutes),actionable=category==='待办';q('#newRecordDuration').hidden=!actionable;q('#newTaskCanvas').hidden=!actionable;d.root.dataset.category=category;d.qa('[data-record-category]').forEach(button=>{const on=Number(button.dataset.recordCategory)===categories.indexOf(category);button.classList.toggle('on',on);button.setAttribute('aria-pressed',String(on));});q('#newTaskDurationLabel').textContent=C.duration(minutes*60000);q('#newTaskDuration').setAttribute('aria-valuetext',C.duration(minutes*60000));q('#newTaskTiming').textContent=!actionable?'添加到记录库 · 需要行动时可转为待办':planned?'安排在 '+date+' '+start+' → '+(plan.endDate!==date?plan.endDate+' ':'')+plan.end:date&&L.dayPlanningEnabled?.()?'加入 '+date:'添加到待办，随时可以安排。';}
   editor=window.OneDayLiteEditor?.mount(q('#newTaskEditorHost'),{value:content,attachments,owner:{type:'task-draft',id:parent||'root'},placeholder:'写下要做的事、想法或资料…\n\n第一行概括主题，下面自由展开。',onError:e=>L.toast(e.message,null,true),onChange:persist});const surface=q('#newTaskEditorHost [data-live-md]');if(surface)surface.id='newTaskBody';
   d.on('#newTaskDuration','input',()=>{epoch++;prompt.cancel();paint();persist();});
   d.element.addEventListener('click',event=>{const button=event.target.closest('[data-record-category]');if(!button||button.disabled)return;category=categories[Number(button.dataset.recordCategory)];epoch++;prompt.cancel();paint();persist();});
@@ -3737,9 +3979,9 @@ L.captureData=function(){const text=$('captureInput').value.trim(),lines=text.sp
 L.paintCapture=function(){const isNote=UI.captureKind==='note';$('captureType').innerHTML=(isNote?'笔记':'任务')+L.icon('chevronDown',14);$('captureInput').placeholder=isNote?'先记下来，想法不必马上有答案…':'记下要做的事，也可以写「明天 15:00 整理方案」';$('captureShortcut').textContent=isNote?'⌘ / Ctrl ↵':'↵';$('captureSubmit').disabled=!L.store?.state.loaded;const text=$('captureInput').value.trim(),p=L.captureData();const preview=$('capturePreview');preview.hidden=!text||isNote;if(!preview.hidden){const tags=[p.date&&(p.date+(p.start?' '+p.start+(p.end?'–'+p.end:''):'')),p.priority&&p.priority+'优先',...(p.tags||[]).map(t=>'#'+t)].filter(Boolean);preview.innerHTML='<span class="'+(p.error?'danger-text':'')+'">'+C.esc(p.error||tags.join(' · ')||(UI.parsed?'未安排日期 · 随时可以开始':'原文记录 · 不识别日期'))+'</span><button class="text-button" data-act="parse-toggle">'+(UI.parsed?'关闭识别':'识别时间')+'</button>'+((p.warnings||[]).length?'<span class="hint">'+C.esc(p.warnings.join(' '))+'</span>':'');}L.autosize($('captureInput'),120);};
 function captureKind(kind){L.save('capture.'+UI.captureKind,$('captureInput').value);UI.captureKind=kind;$('captureInput').value=L.read('capture.'+kind,'');L.paintCapture();}
 async function submitCapture(e){e?.preventDefault();if(!L.store.state.loaded){L.toast('数据尚未读取完成，输入已保留在本机。',null,true);return;}const raw=$('captureInput').value,kind=UI.captureKind,p=L.captureData();if(p.error){L.toast(p.error,null,true);$('captureInput').focus();return;}await L.run(async()=>{let r;try{r=kind==='note'?await L.store.createNote(p.body):await L.createScheduledTask(p);if(!r)return;}catch(err){if(err.createdTask&&raw===$('captureInput').value){$('captureInput').value='';L.remove('capture.'+kind);L.paintCapture();}throw err;}if(kind===UI.captureKind&&raw===$('captureInput').value)$('captureInput').value='';L.remove('capture.'+kind);L.paintCapture();L.toast(kind==='note'?'笔记已保存':'任务已记下',{label:'打开',run:()=>kind==='note'?L.openNote(C.id(r)):L.openTask(C.id(r))});$('captureInput').focus();},$('captureSubmit'));}
-L.changeStatus=async function(id,next){const original=L.find(id);if(!original||original['回收站'])return L.toast('任务已不存在，请重新读取');if(next===original['任务状态'])return;const expected=JSON.parse(JSON.stringify(original));if(next==='完成'){const unfinished=C.descendants(id,L.tasks()).map(L.find).filter(t=>t&&!C.terminal(t['任务状态']));if(unfinished.length&&!await L.confirm('子任务还没全部完成','还有 '+unfinished.length+' 个子任务未完成。这里只完成当前任务，不会自动完成子任务。','只完成当前任务'))return;}
+L.changeStatus=async function(id,next){const original=L.find(id);if(!original||original['回收站'])return L.toast('任务已不存在，请重新读取');if(next===original['任务状态']){if(next===C.STATUS[0]&&original['轻量进行中'])return L.store.patch('tasks',id,{'轻量进行中':{checkbox:false}},original,{guardFields:['任务状态']});return;}const expected=JSON.parse(JSON.stringify(original));if(next==='完成'){const unfinished=C.descendants(id,L.tasks()).map(L.find).filter(t=>t&&!C.terminal(t['任务状态']));if(unfinished.length&&!await L.confirm('子任务还没全部完成','还有 '+unfinished.length+' 个子任务未完成。这里只完成当前任务，不会自动完成子任务。','只完成当前任务'))return;}
  if(next==='进行中'){const others=L.tasks().filter(t=>C.id(t)!==id&&t['任务状态']==='进行中');if(others.length){const choice=await new Promise(resolve=>{let resolved=false;L.dialog({title:'先把注意力放在一件事上',body:'<p class="hint">还有 '+others.length+' 个任务正在计时：'+C.esc(others.map(t=>t['任务标题']).join('、'))+'。暂停它们再开始，时间会更好理解。</p>',footer:'<button class="button" id="allowParallel">同时进行</button><button class="button primary" id="pauseOthers">暂停其他并开始</button>',onClose:()=>{if(!resolved)resolve('cancel');},onMount:d=>{for(const [key,val]of [['#allowParallel','parallel'],['#pauseOthers','pause']])d.on(key,'click',()=>{resolved=true;resolve(val);d.close(true);});}});});if(choice==='cancel')return;if(choice==='pause'){try{for(const other of others)await L.store.setStatus(C.id(other),'暂停',new Date().toISOString(),other);}catch(e){L.handleError(e);return;}}}}
- await L.run(async()=>{await L.store.setStatus(id,next,new Date().toISOString(),expected);L.toast(next==='进行中'?'已开始，专注眼前这一件事':next==='暂停'?'已暂停，这一段用时已记下':next==='完成'?'做完了，给自己一点肯定':'状态已更新',next==='完成'?{label:'重新打开',run:()=>L.changeStatus(id,C.STATUS[0])}:null);});
+ await L.run(async()=>{await L.store.setStatus(id,next,new Date().toISOString(),expected);L.toast(next==='进行中'?'已开始，专注眼前这一件事':next==='暂停'?'已暂停，这一段用时已记下':next==='完成'?(L.dayPlanningEnabled?.()?'已完成 · 今天':'做完了，给自己一点肯定'):'状态已更新',next==='完成'?(L.dayPlanningEnabled?.()?{label:'改日期',run:()=>L.openCompletionDay(id)}:{label:'重新打开',run:()=>L.changeStatus(id,C.STATUS[0])}):null);});
 };
 L.convertNote=id=>L.run(async()=>{if(L.isDiagramNote?.(L.store.get('notes',id))){L.toast('图示可通过关联已有任务连接到任务。');return;}const t=await L.store.convertNote(id);await L.openTask(C.id(t));L.toast('已转为任务，原笔记保留并关联');});
 async function refresh(quiet=false){if(!sdk){sdk=window.__SMART_PAGE__?.database;if(sdk)connect();else{if(!quiet)L.toast('尚未检测到 WorkBuddy 数据环境，请在已绑定七张表的页面中打开。',null,true);return;}}try{if(quiet&&L.store.state.loaded&&typeof sdk.checkRevision==='function'&&!await sdk.checkRevision()){L.store.state.readError='';L.paintSync();return;}await L.store.read();if(!quiet)L.toast(window.__ONEDAY_SITES__?'已与云端同步':'已重新读取');}catch(e){L.store.state.readError=e.message;L.paintSync();if(!quiet)L.handleError(e);}}
@@ -3747,14 +3989,14 @@ function view(v){if(!['calendar','board','stats'].includes(v))return;UI.view=v;U
 const actions={
  fullscreen:()=>L.toggleFullscreen(),'new-diagram':()=>L.newDiagram(),'import-diagram':()=>L.importDiagram(),
  tab:el=>{UI.tab=el.dataset.tab;captureKind(UI.tab==='notes'?'note':'task');L.render();},view:el=>{const i=['calendar','board','stats'].indexOf(el.dataset.view);if(L.workspaceSwipe&&UI.tab==='tasks')L.workspaceSwipe.go(i);else view(el.dataset.view);},
- day:el=>{UI.date=el.dataset.date;L.render();L.openDayTimeline?.(UI.date);},home:()=>{UI.tab='tasks';UI.date=C.localDay();UI.filter='all';UI.priority='';UI.tag='';view('calendar');},
+ day:el=>{UI.date=el.dataset.date;L.render();L.openDayBoard(UI.date);},home:()=>{UI.tab='tasks';UI.date=C.localDay();UI.filter='all';UI.priority='';UI.tag='';view('calendar');},
  prev:()=>{UI.date=C.shiftMonth(UI.date,-1);L.render();},next:()=>{UI.date=C.shiftMonth(UI.date,1);L.render();},today:()=>{UI.date=C.localDay();L.render();},
  'global-create':()=>{const top=L.modalStack.at(-1);if(top?.createRecord)return top.createRecord();if(L.detail||top)return;L.openCreationSheet();},
  'capture-focus':()=>{if(L.detail||L.modalStack.length)return;actions['global-create']();},
  'capture-type':()=>{captureKind(UI.captureKind==='task'?'note':'task');$('captureInput').focus();},'parse-toggle':()=>{UI.parsed=!UI.parsed;L.save('parsed',UI.parsed);L.paintCapture();},
  'open-task':el=>L.openTask(el.dataset.id),'open-note':el=>L.openNote(el.dataset.id),status:el=>L.changeStatus(el.dataset.id,el.dataset.next),
  'delete-task':el=>L.run(()=>L.deleteTask(el.dataset.id),el),
- 'status-menu':el=>L.statusMenu(el.dataset.id),plan:el=>L.openPlan(el.dataset.id),priority:el=>L.choosePriority(el.dataset.id),tags:el=>L.openTags(el.dataset.id),
+ 'status-menu':el=>L.statusMenu(el.dataset.id),plan:el=>L.openDayAssignment(el.dataset.id),'completion-day':el=>L.openCompletionDay(el.dataset.id),'progress-day':el=>L.run(async()=>{await L.markDayProgress(el.dataset.id);L.toast('已记下今天的推进');},el),'quick-assign':el=>L.run(async()=>{await L.assignTaskDay(el.dataset.id,C.plusDays(C.localDay(),Number(el.dataset.offset)));L.toast(el.dataset.offset==='0'?'已加入今天':'已加入明天');},el),'day-events':el=>L.openDayEvents(el.dataset.date),'calendar-weather':()=>L.openCalendarWeather(),priority:el=>L.choosePriority(el.dataset.id),tags:el=>L.openTags(el.dataset.id),
  'time-detail':el=>L.openTimeDetail(el.dataset.id),'correct-current':el=>L.correctCurrent(el.dataset.id),
  'new-on-day':el=>L.newTaskDialog({date:el.dataset.date}),'new-subtask':el=>L.newTaskDialog({parent:el.dataset.id}),'day-timeline':el=>L.openDayTimeline?.(el.dataset.date||UI.date,el.dataset.id||''),
  'unscheduled-toggle':()=>{UI.unscheduled=!UI.unscheduled;L.render();},'show-unscheduled':()=>{UI.filter='unscheduled';view('board');},
@@ -3772,12 +4014,12 @@ document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.isComposing)ret
  const typing=e.target.matches('input,textarea,select')||e.target.isContentEditable;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!top&&!L.detail){e.preventDefault();L.openSearch();return;}if(typing||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(k==='/'||k==='+'){if(!e.repeat&&(top?.createRecord||(!top&&!L.detail))){e.preventDefault();actions['global-create']();}return;}if(top||L.detail)return;if(k==='c')view('calendar');if(k==='b')view('board');if(k==='?')L.openHelp();if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=gridcell]')){e.preventDefault();actions.day(e.target);}});
 document.addEventListener('dragstart',e=>{const el=e.target.closest('[data-drag-id]');if(!el)return;const t=L.find(el.dataset.dragId);if(!t)return;drag={id:C.id(t),base:JSON.parse(JSON.stringify(t))};e.dataTransfer.setData('text/plain',drag.id);e.dataTransfer.effectAllowed='move';el.classList.add('dragging');});
 document.addEventListener('dragover',e=>{const target=e.target.closest('[data-drop-status],[data-drop-day],.day[data-date]');if(!drag||!target)return;e.preventDefault();document.querySelectorAll('.drop-over').forEach(n=>{if(n!==target)n.classList.remove('drop-over');});target.classList.add('drop-over');});
-document.addEventListener('drop',e=>{const target=e.target.closest('[data-drop-status],[data-drop-day],.day[data-date]');if(!drag||!target)return;e.preventDefault();const current=drag;drag=null;if(target.dataset.dropStatus){if(target.dataset.dropStatus!==current.base['任务状态'])L.changeStatus(current.id,target.dataset.dropStatus);}else{const date=target.dataset.dropDay||target.dataset.date;L.run(async()=>{const saved=await L.saveTaskSchedule(current.id,C.movePlan(current.base,date),current.base);if(saved)L.toast('计划已移到 '+date+' · '+L.planText(saved));});}document.querySelectorAll('.drop-over,.dragging').forEach(n=>n.classList.remove('drop-over','dragging'));});
+document.addEventListener('drop',e=>{const target=e.target.closest('[data-drop-status],[data-drop-day],.day[data-date]');if(!drag||!target)return;e.preventDefault();const current=drag;drag=null;if(target.dataset.dropStatus){if(target.dataset.dropStatus!==C.taskState(current.base))L.changeStatus(current.id,target.dataset.dropStatus);}else{const date=target.dataset.dropDay||target.dataset.date;L.run(async()=>{const dayOnly=L.dayPlanningEnabled?.()&&!target.dataset.dropDay;const saved=dayOnly?await L.assignTaskDay(current.id,date):await L.saveTaskSchedule(current.id,C.movePlan(current.base,date),current.base);if(saved)L.toast(dayOnly?'已加入 '+date:'计划已移到 '+date);});}document.querySelectorAll('.drop-over,.dragging').forEach(n=>n.classList.remove('drop-over','dragging'));});
 document.addEventListener('dragend',()=>{drag=null;document.querySelectorAll('.drop-over,.dragging').forEach(n=>n.classList.remove('drop-over','dragging'));});
 function connect(){if(unsub)unsub();L.store=window.OneDayLiteStore.createStore(sdk);unsub=L.store.subscribe(()=>{L.paintSync();L.paintCapture();L.scheduleRender();});if(sdk)L.store.connectUpdates(()=>L.debounce('host-refresh',()=>refresh(true),450));L.render();L.paintSync();L.paintCapture();if(sdk)refresh(true);}
 connect();if(!sdk){let tries=0;const wait=setInterval(()=>{sdk=window.__SMART_PAGE__?.database;if(sdk){clearInterval(wait);connect();}else if(++tries>=20)clearInterval(wait);},500);}
 window.addEventListener('focus',()=>{if(sdk&&Date.now()-L.store.state.lastRead>15000)refresh(true);});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){L.paintTimes();if(sdk)refresh(true);}else L.flushDrafts?.();});window.addEventListener('online',()=>refresh(true));window.addEventListener('offline',()=>{if(window.__ONEDAY_SITES__){L.store.state.readError='当前离线，输入草稿保留在本设备；联网后请确认保存';L.flushDrafts?.();L.paintSync();}});window.addEventListener('pagehide',()=>L.flushDrafts?.());
-setInterval(()=>{if(document.visibilityState==='visible'){L.paintTimes();if(L.store.state.pending&&Date.now()-L.store.state.pendingSince>30000){$('syncLabel').textContent='仍在保存';$('syncButton').title='服务端尚未确认，请勿重复提交。输入草稿保留在本机。';}}},1000);
+let visibleDay=C.localDay();setInterval(()=>{if(document.visibilityState==='visible'){L.paintTimes();const today=C.localDay();if(today!==visibleDay){visibleDay=today;L.render();L.refreshDayBoard?.();}if(L.store.state.pending&&Date.now()-L.store.state.pendingSince>30000){$('syncLabel').textContent='仍在保存';$('syncButton').title='服务端尚未确认，请勿重复提交。输入草稿保留在本机。';}}},1000);
 setInterval(()=>{if(sdk&&document.visibilityState==='visible')refresh(true);},window.__ONEDAY_SITES__?15000:60000);
 window.addEventListener('beforeunload',e=>{L.flushDrafts?.();if(L.store.state.pending||L.detail?.session.dirty||L.hasUnsavedChanges?.()){e.preventDefault();e.returnValue='';}});
 })();

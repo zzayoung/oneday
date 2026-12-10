@@ -50,7 +50,7 @@ function buildReport(data,range,now=Date.now()){
   const id=C.id(task),status=task['任务状态']||C.STATUS[0],trashed=!!task['回收站'];
   const deleted=C.stamp(task['删除时间']),time=C.taskTime(task,data.logs,trashed&&Number.isFinite(deleted)?Math.min(now,deleted):now,[range.from,range.to]);
   const created=C.stamp(task['创建时间']),changed=C.stamp(task['状态开始时间']);
-  const completedAt=status==='完成'?C.stamp(task['状态结束时间']||task['状态开始时间']):NaN,completedInRange=inRange(completedAt);
+  const completedAt=status==='完成'?(C.validDate(task['实际完成日期'])?dayStamp(task['实际完成日期']):C.stamp(task['状态结束时间']||task['状态开始时间'])):NaN,completedInRange=inRange(completedAt);
   const linked=notesByTask.get(id)||[],createdInRange=inRange(created),statusChangedInRange=inRange(changed);
   const a=C.day(task['计划开始时间']||task['计划截止时间']),b=C.day(task['计划截止时间']||task['计划开始时间']);
   const plannedInRange=!!a&&a<=range.end&&b>=range.start;

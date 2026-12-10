@@ -52,9 +52,27 @@ test('compact official badges preserve readable holiday and makeup-workday meani
  const day=date=>html.match(new RegExp('<div class="day[^\\"]*"[^>]*data-date="'+date+'"[\\s\\S]*?(?=<div class="day marker-|</div></section>)'))[0];
  assert.match(day('2026-10-01'),/aria-label="2026-10-01，国庆节/);
  assert.match(day('2026-10-01'),/class="calendar-marker-compact">休<\/span>/);
- assert.match(day('2026-10-10'),/aria-label="2026-10-10，调休上班/);
+ assert.match(day('2026-10-10'),/aria-label="2026-10-10，(?:本周 · )?调休上班/);
  assert.match(day('2026-10-10'),/class="calendar-marker-compact">班<\/span>/);
  assert.match(day('2026-10-10'),/calendar-today-icon/);
+});
+
+test('date board counts expire unattended allocations and keep actual task activity',()=>{
+ const C=require('../../src/lite/core.js'),today='2026-12-10';
+ const task={'任务状态':C.STATUS[0],'分配日期':'2026-12-09','最后期限':'2026-12-12','推进开始日':'2026-12-08','推进结束日':'2026-12-12'};
+ assert.equal(C.dayLane(task,'2026-12-09',today),'');
+ assert.equal(C.dayLane(task,'2026-12-09',today,true),'doing');
+ assert.equal(C.dayLane(task,today,today),'');
+ assert.equal(C.deadlineDay(task),'2026-12-12');
+ const progress={...task,'推进日期':'2026-12-08,2026-12-10','轻量进行中':true};
+ assert.equal(C.dayLane(progress,'2026-12-08',today),'doing');
+ assert.equal(C.dayLane(progress,'2026-12-09',today),'');
+ assert.equal(C.dayLane(progress,today,today),'doing');
+ assert.equal(C.taskState(progress),'进行中');
+ const done={'任务状态':'完成','实际完成日期':'2026-12-07','状态结束时间':'2026-12-10T12:00:00'};
+ assert.equal(C.dayLane(done,'2026-12-07',today),'done');
+ assert.equal(C.dayLane(done,today,today),'');
+ assert.equal(C.dayLane({...done,'实际完成日期':null},today,today),'done');
 });
 
 test('every calendar day displays its task count including zero',()=>{
