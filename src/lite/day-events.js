@@ -32,7 +32,7 @@ L.loadCalendarWeather=function(date){
  }
  if(first<=cutoff&&!history.has(month)){
   const cache={days:new Map()};history.set(month,cache);
-  load(cache,'archive','v1/archive',{...common,daily:'rain_sum,snowfall_sum',start_date:first,end_date:last<cutoff?last:cutoff});
+  load(cache,'archive-api','v1/archive',{...common,daily:'rain_sum,snowfall_sum',start_date:first,end_date:last<cutoff?last:cutoff});
  }
 };
 L.openCalendarWeather=function(){
