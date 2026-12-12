@@ -63,7 +63,7 @@ function normalize(raw){
   if(from===to&&kind!=='loop')throw Error('只有回路可以连接节点自身');
   const pair=JSON.stringify([from,to,kind]);if(pairs.has(pair))throw Error('存在重复连线');pairs.add(pair);
   if(kind==='branch'){if(parents.has(to))throw Error('每个分支只能有一个父节点');parents.set(to,from);}
-  return{id,from,to,kind,label:text(e.label??'',200,'连线文字'),fromPort,toPort};
+  return{id,from,to,kind,...(e.requires===true&&kind==='flow'?{requires:true}:{}),label:text(e.label??'',200,'连线文字'),fromPort,toPort};
  });
  for(const id of parents.keys()){const seen=new Set([id]);let p=parents.get(id);while(p){if(seen.has(p))throw Error('思维分支不能形成循环');seen.add(p);p=parents.get(p);}}
  const view=raw.view??{x:0,y:0,zoom:1};

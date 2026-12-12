@@ -7,7 +7,7 @@ def script(path):
  return path.read_text().replace('</script','<\\/script')
 text=(S/'shell.html').read_text()
 for marker,content in {
- '/*__LITE_CSS__*/':'\n'.join((S/name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css')),
+ '/*__LITE_CSS__*/':'\n'.join((S/name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css','continuity.css')),
  '/*__SHARED_CORE__*/':script(R/'src/core.js'),
  '/*__LITE_CORE__*/':script(S/'core.js')+'\n'+script(S/'diagram-core.js')+'\n'+script(S/'diagram-tasks.js'),
  '/*__LITE_STORE__*/':script(S/'store.js'),
@@ -19,7 +19,7 @@ for marker,content in {
  '/*__LITE_BOARD__*/':script(S/'board.js'),
  '/*__LITE_DIALOGS__*/':script(S/'dialogs.js')+'\n'+script(S/'panels.js')+'\n'+script(S/'diagrams.js'),
  '/*__LITE_TIMELINE__*/':script(S/'gestures.js')+'\n'+script(S/'timeline.js'),
- '/*__LITE_APP__*/':script(S/'app.js'),
+ '/*__LITE_APP__*/':script(S/'continuity.js')+'\n'+script(S/'app.js'),
 }.items():
  assert marker in text,marker
  text=text.replace(marker,content)

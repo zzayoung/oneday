@@ -2,6 +2,10 @@
 
 **OneDay is a personal todo, calendar and notes workspace for desktop and mobile browsers.** It brings tasks, a daily timeline, notes and review into one place, with a privacy-conscious design. [中文说明](README.zh-CN.md)
 
+## 2.0.0 · Continuity
+
+Resume work, track handoffs and review decisions. [Guide (中文)](docs/releases/OneDay-2.0.md)
+
 ## 1.11.0 — date board
 
 Assign tasks by date, log progress without a timer, and backdate completion. The calendar marks the current week, local rain and snow, and personal events. See the [date board plan](docs/superpowers/plans/2026-12-10-oneday-day-board.md).

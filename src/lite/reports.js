@@ -36,9 +36,11 @@ function periodRange(period='week',anchor=chinaDay(),custom={}){
 
 function buildReport(data,range,now=Date.now()){
  const inRange=time=>Number.isFinite(time)&&time>=range.from&&time<range.to&&time<=now;
+ const continuity=typeof module==='object'&&module.exports?require('./continuity.js'):typeof window!=='undefined'?window.OneDayContinuity:null;
+ const outcomes=[];
  const notes=data.notes.map(note=>{
   const created=C.stamp(note['创建时间']),modified=C.stamp(note['更新时间']);
-  const at=Number.isFinite(modified)?modified:created;let body=note['便签内容']||'';
+  const at=note['来源']==='OneDay.Lite/worklog'?created:Number.isFinite(modified)?modified:created;let body=note['便签内容']||'';
   if(D?.isDiagram(body)){try{body=D.outline(T.project(D.decode(body),data.tasks));}catch(_){body='图示内容暂时无法读取，请打开原记录核对。';}}
   return {id:C.id(note),note,taskId:note['关联任务ID']||'',body,category:note['便签分类']||'记录',at,date:Number.isFinite(at)?chinaDay(at):'',updated:at!==created};
  }).filter(note=>inRange(note.at)).sort((a,b)=>b.at-a.at);
@@ -47,15 +49,21 @@ function buildReport(data,range,now=Date.now()){
  for(const link of data.links){const id=link['任务ID'],tag=link['标签名称'];if(!tag)continue;if(!tagsByTask.has(id))tagsByTask.set(id,new Set());tagsByTask.get(id).add(tag);}
  let intervals=[],totalMs=0;
  const today=chinaDay(now),rows=data.tasks.map(task=>{
-  const id=C.id(task),status=task['任务状态']||C.STATUS[0],trashed=!!task['回收站'];
+  const id=C.id(task),status=C.taskState(task),trashed=!!task['回收站'];
   const deleted=C.stamp(task['删除时间']),time=C.taskTime(task,data.logs,trashed&&Number.isFinite(deleted)?Math.min(now,deleted):now,[range.from,range.to]);
   const created=C.stamp(task['创建时间']),changed=C.stamp(task['状态开始时间']);
   const completedAt=status==='完成'?(C.validDate(task['实际完成日期'])?dayStamp(task['实际完成日期']):C.stamp(task['状态结束时间']||task['状态开始时间'])):NaN,completedInRange=inRange(completedAt);
   const linked=notesByTask.get(id)||[],createdInRange=inRange(created),statusChangedInRange=inRange(changed);
   const a=C.day(task['计划开始时间']||task['计划截止时间']),b=C.day(task['计划截止时间']||task['计划开始时间']);
-  const plannedInRange=!!a&&a<=range.end&&b>=range.start;
-  const active=time.doing>0||linked.length>0||completedInRange||createdInRange||statusChangedInRange;
-  const row={id,task,title:task['任务标题']||'未命名记录',status,trashed,ms:time.doing,notes:linked,tags:[...(tagsByTask.get(id)||[])],completedAt,completedDate:Number.isFinite(completedAt)?chinaDay(completedAt):'',completedInRange,created,createdInRange,changed,statusChangedInRange,plannedInRange,active,deadlineDate:C.day(task['最后期限']||task['计划截止时间']),issues:time.issues};
+  if(continuity&&task['接续历史']&&!trashed){
+   let entries=[];
+   try{entries=continuity.history(task);}catch{/* Ignore unreadable imported history in summaries. */}
+   for(const e of entries)if(inRange(dayStamp(e.日期))&&(e.成果||e.决定))outcomes.push({id,title:task['任务标题'],...e});
+  }
+  const days=C.progressDays(task).filter(d=>inRange(dayStamp(d))),assigned=C.day(task['分配日期']);
+  const plannedInRange=(assigned>=range.start&&assigned<=range.end)||!!a&&a<=range.end&&b>=range.start;
+  const active=days.length>0||time.doing>0||linked.length>0||completedInRange||createdInRange||statusChangedInRange;
+  const row={id,task,days,assigned,title:task['任务标题']||'未命名记录',status,trashed,ms:time.doing,notes:linked,tags:[...(tagsByTask.get(id)||[])],completedAt,completedDate:Number.isFinite(completedAt)?chinaDay(completedAt):'',completedInRange,created,createdInRange,changed,statusChangedInRange,plannedInRange,active,deadlineDate:C.deadlineDay(task),issues:time.issues};
   intervals.push(...time.intervals);totalMs+=time.doing;return row;
  });
  const merged=C.merge(intervals),uniqueMs=merged.reduce((sum,[a,b])=>sum+b-a,0),active=rows.filter(row=>row.active);
@@ -67,10 +75,10 @@ function buildReport(data,range,now=Date.now()){
  const otherActivity=active.filter(row=>!row.completedInRange&&C.terminal(row.status)&&(row.ms>0||row.notes.length>0)&&!(row.status===C.STATUS[4]&&row.statusChangedInRange)).sort(byEffort);
  const risks=rows.filter(row=>!row.trashed&&!C.terminal(row.status)&&(row.active||row.plannedInRange)&&row.deadlineDate&&row.deadlineDate<today).sort((a,b)=>a.deadlineDate.localeCompare(b.deadlineDate));
  const nextStart=range.endExclusive,nextEnd=C.plusDays(nextStart,6);
- const upcoming=rows.filter(row=>{const date=C.day(row.task['计划开始时间'])||row.deadlineDate;return !row.trashed&&!C.terminal(row.status)&&date>=nextStart&&date<=nextEnd;}).sort((a,b)=>String(a.task['计划开始时间']||a.deadlineDate).localeCompare(String(b.task['计划开始时间']||b.deadlineDate)));
+ const upcoming=rows.filter(row=>{const date=row.assigned||C.day(row.task['计划开始时间'])||row.deadlineDate;return !row.trashed&&!C.terminal(row.status)&&date>=nextStart&&date<=nextEnd;}).sort((a,b)=>String(a.assigned||a.task['计划开始时间']||a.deadlineDate).localeCompare(String(b.assigned||b.task['计划开始时间']||b.deadlineDate)));
  const activityDates=new Set();
  for(const note of notes)activityDates.add(note.date);
- for(const row of active){if(row.createdInRange)activityDates.add(chinaDay(row.created));if(row.statusChangedInRange)activityDates.add(chinaDay(row.changed));if(row.completedInRange)activityDates.add(row.completedDate);}
+ for(const row of active){row.days.forEach(d=>activityDates.add(d));if(row.createdInRange)activityDates.add(chinaDay(row.created));if(row.statusChangedInRange)activityDates.add(chinaDay(row.changed));if(row.completedInRange)activityDates.add(row.completedDate);}
  const trend=[];
  for(let date=range.start;date<=range.end;date=C.plusDays(date,1)){
   const a=dayStamp(date),b=a+DAY,ms=merged.reduce((sum,[start,end])=>sum+Math.max(0,Math.min(end,b)-Math.max(start,a)),0);
@@ -80,12 +88,12 @@ function buildReport(data,range,now=Date.now()){
  const tagMap=new Map(),categoryMap=new Map();
  for(const row of active)for(const name of row.tags.length?row.tags:['未加标签']){const tag=tagMap.get(name)||{name,count:0,ms:0};tag.count++;tag.ms+=row.ms;tagMap.set(name,tag);}
  for(const note of notes){const category=categoryMap.get(note.category)||{name:note.category,count:0};category.count++;categoryMap.set(note.category,category);}
- return {range,now,today,rows,active,completed,progress,pending,ended,otherActivity,risks,upcoming,nextStart,nextEnd,notes,trend,uniqueMs,totalMs,overlapMs:Math.max(0,totalMs-uniqueMs),taskCount:active.length,completedCount:completed.length,activeDays:activityDates.size,noteCount:notes.length,createdCount:rows.filter(row=>row.createdInRange).length,unloggedCompleted:completed.filter(row=>!row.ms).length,tags:[...tagMap.values()].sort((a,b)=>b.ms-a.ms||b.count-a.count),categories:[...categoryMap.values()].sort((a,b)=>b.count-a.count),issues:active.filter(row=>row.issues.length),hasActivity:active.length>0||notes.length>0};
+ return {range,now,today,outcomes,rows,active,completed,progress,pending,ended,otherActivity,risks,upcoming,nextStart,nextEnd,notes,trend,uniqueMs,totalMs,overlapMs:Math.max(0,totalMs-uniqueMs),taskCount:active.length,completedCount:completed.length,activeDays:activityDates.size,noteCount:notes.length,createdCount:rows.filter(row=>row.createdInRange).length,unloggedCompleted:completed.filter(row=>!row.ms).length,tags:[...tagMap.values()].sort((a,b)=>b.ms-a.ms||b.count-a.count),categories:[...categoryMap.values()].sort((a,b)=>b.count-a.count),issues:active.filter(row=>row.issues.length),hasActivity:active.length>0||notes.length>0};
 }
 
 function reportMarkdown(report){
  const {range}=report;
- const detail=row=>row.title+(row.trashed?'（已移入回收站，保留历史）':'')+(row.tags.length?' · '+row.tags.map(tag=>'#'+tag).join(' '):'')+'；'+(row.ms?'本期执行 '+C.duration(row.ms):'未记录执行时长');
+ const detail=row=>row.title+(row.days.length?' · 推进 '+row.days.join('、'):'')+(row.trashed?'（已移入回收站，保留历史）':'')+(row.tags.length?' · '+row.tags.map(tag=>'#'+tag).join(' '):'')+'；'+(row.ms?'本期执行 '+C.duration(row.ms):'未记录执行时长');
  const lines=['# '+(range.period==='week'?range.start+' — '+range.end:range.label)+' · '+range.title,'','统计区间：'+range.start+' 至 '+range.end+'（北京时间 UTC+08:00）','','## 本期概览','',
   '- 可确认完成：'+report.completedCount+' 项（按当前完成状态及实际完成时间）。',
   '- 有活动的任务：'+report.taskCount+' 项；新建 '+report.createdCount+' 项；新增或更新记录 '+report.noteCount+' 条。',
@@ -93,13 +101,17 @@ function reportMarkdown(report){
   '- 有活动的日期：'+report.activeDays+' 天（含执行、创建、状态变化或记录更新）。'];
  if(report.overlapMs)lines.push('- 各任务累计 '+C.duration(report.totalMs)+'，其中并行重叠 '+C.duration(report.overlapMs)+'。');
  if(!report.uniqueMs)lines.push('- 本期没有记录到执行时段；计划时长未当作实际工时。');
+ if(report.outcomes?.length){
+  lines.push('','## 成果与决策','');
+  for(const e of report.outcomes)lines.push('- '+[e.日期,e.项目,e.title,e.成果,e.决定&&'决定 '+e.决定,e.下一步&&'下一步 '+e.下一步].filter(Boolean).join(' · '));
+ }
  lines.push('','## 已完成','');
  if(report.completed.length)for(const row of report.completed)lines.push('- '+detail(row)+'；完成于 '+row.completedDate+'。');
  else lines.push('- 本期没有可确认的完成记录。');
  lines.push('','## 推进中与待跟进','');
  if(report.progress.length)for(const row of report.progress)lines.push('- '+detail(row)+'；当前'+(row.status==='暂停'?'已暂停':'进行中')+'。');
  else lines.push('- 本期没有记录到当前进行中或暂停的任务。');
- if(report.pending.length){lines.push('','### 待开始 / 本期计划','');for(const row of report.pending)lines.push('- '+row.title+'；'+(row.task['计划开始时间']?'计划 '+C.day(row.task['计划开始时间']):'尚未安排时间')+'。');}
+ if(report.pending.length){lines.push('','### 待开始 / 本期计划','');for(const row of report.pending)lines.push('- '+row.title+'；'+(row.assigned?'安排 '+row.assigned:row.task['计划开始时间']?'计划 '+C.day(row.task['计划开始时间']):'尚未安排时间')+'。');}
  if(report.otherActivity.length){lines.push('','### 其他有投入的任务','');for(const row of report.otherActivity)lines.push('- '+detail(row)+'；当前'+(row.status==='完成'?'已完成（完成时间不在本期）':'已结束但未完成')+(row.completedDate?'，完成于 '+row.completedDate:'')+'。');}
  if(report.ended.length){lines.push('','### 已结束但未完成','');for(const row of report.ended)lines.push('- '+detail(row)+'。');}
  lines.push('','## 工作记录摘录','');
@@ -109,7 +121,7 @@ function reportMarkdown(report){
  if(report.risks.length)for(const row of report.risks)lines.push('- '+row.title+'：原截止 '+row.deadlineDate+'，当前仍未完成；请核对进展或调整计划。');
  else lines.push('- 根据当前记录，未发现本期相关任务已经逾期且仍未完成；其他风险需自行补充。');
  lines.push('','## 下一步（按已有安排）','','范围：'+report.nextStart+' 至 '+report.nextEnd+'；计划不代表已经完成。','');
- if(report.upcoming.length)for(const row of report.upcoming)lines.push('- '+(C.day(row.task['计划开始时间'])||row.deadlineDate)+' · '+row.title+'。');
+ if(report.upcoming.length)for(const row of report.upcoming)lines.push('- '+(row.assigned||C.day(row.task['计划开始时间'])||row.deadlineDate)+' · '+row.title+'。');
  else lines.push('- 这段时间尚无已安排且未完成的任务，请补充下一步。');
  lines.push('','## 补充总结','','（可补充业务成果、关键结论、协作反馈和需要支持的事项。）','','---','统计说明：只汇总已有任务、时间日志及文字记录。执行时间取「进行中」区间并去重，不将计划时长计为实际投入。当前状态不能完整还原历史时点；已完成后又重新打开的任务不推测为历史完成。已删除任务的已有活动保留并标注。');
  return lines.join('\n').replace(/\n{3,}/g,'\n\n');

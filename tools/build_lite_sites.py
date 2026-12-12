@@ -12,7 +12,7 @@ def script(path):
 def build():
     text = (SRC / 'shell.html').read_text()
     chunks = {
-        '/*__LITE_CSS__*/': '\n'.join((SRC / name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css')),
+        '/*__LITE_CSS__*/': '\n'.join((SRC / name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css','continuity.css')),
         '/*__SHARED_CORE__*/': script(ROOT / 'src/core.js'),
         '/*__LITE_CORE__*/': script(SRC / 'core.js')+'\n'+script(SRC / 'diagram-core.js')+'\n'+script(SRC / 'diagram-tasks.js'),
         '/*__LITE_STORE__*/': script(SRC / 'store.js'),
@@ -24,7 +24,7 @@ def build():
         '/*__LITE_BOARD__*/': script(SRC / 'board.js'),
         '/*__LITE_DIALOGS__*/': script(SRC / 'dialogs.js')+'\n'+script(SRC / 'panels.js')+'\n'+script(SRC / 'cloud-ui.js')+'\n'+script(SRC / 'diagrams.js'),
         '/*__LITE_TIMELINE__*/': script(SRC / 'gestures.js')+'\n'+script(SRC / 'timeline.js'),
-        '/*__LITE_APP__*/': script(SRC / 'app.js'),
+        '/*__LITE_APP__*/': script(SRC / 'continuity.js')+'\n'+script(SRC / 'app.js'),
     }
     for marker, content in chunks.items():
         assert marker in text, marker
@@ -38,7 +38,7 @@ def build():
         if result.returncode:
             raise RuntimeError(f'Sites script {index}: {result.stderr}')
     output = ROOT / 'app/oneday.html'
-    output.write_text(text)
+    output.write_bytes(text.encode('utf-8'))
     print(f'OneDay Sites: {len(text.encode()):,} bytes, JavaScript syntax OK, no demo database')
 
 if __name__ == '__main__':

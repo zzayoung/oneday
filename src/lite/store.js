@@ -76,7 +76,7 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
    // A second drag can follow an optimistic status change before its server timestamp arrives.
    if(follows){const confirmed=await previous.promise;expected={...expected,'任务状态':confirmed['任务状态'],'状态开始时间':confirmed['状态开始时间']};}
    const saved=await patchRaw(key,id,props,expected,[...guardFields,'任务状态','状态开始时间']);
-   try{return await transitionRaw(id,after.next,after.at,saved,{guardFields});}
+   try{return await transitionRaw(id,after.next,after.at,saved,{guardFields,completedDate:after.completedDate});}
    catch(error){if(error.partial)throw error;throw partial('计划已保存，但自动状态未同步：'+error.message+'。请重新读取后调整状态。',{scheduledTask:saved});}
   })};statusFlights.set(id,entry);
   return entry.promise.finally(()=>{if(statusFlights.get(id)===entry)statusFlights.delete(id);});
@@ -108,7 +108,7 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
   if(options.corrected&&(cur!=='进行中'||expected?.['任务状态']!=='进行中'||!C.same(t['状态开始时间'],expected['状态开始时间'])))throw Error('本次计时已被其他设备修改，未执行时间修正；请重新读取后核对');
   if(cur===next)return t;
   if(expected&&(cur!==(expected['任务状态']||C.STATUS[0])||!C.same(t['状态开始时间'],expected['状态开始时间'])))throw Error('其他设备已切换任务状态，请重新读取后操作');
-  const dayPlanning=schemaHasTaskField('分配日期'),completedDate=dayPlanning&&next==='完成'?C.localDay(new Date(at)):null;
+  const dayPlanning=schemaHasTaskField('分配日期'),completedDate=dayPlanning&&next==='完成'?(options.completedDate||C.localDay(new Date(at))):null;
   if(typeof db.transitionStatus==='function'){const result=await db.transitionStatus({recordId:tid,status:next,expectedVersion:t._version,...(options.corrected?{endedAt:at}:{}),...(completedDate?{completedDate}:{})});if(!result?.task||!C.id(result.task))throw Error('状态保存未得到云端确认，请刷新核对');if(result.log)local('logs',result.log);return local('tasks',result.task);}
   const ts=new Date(at).toISOString(),end=Date.parse(ts),start=C.stamp(t['状态开始时间']);if(end>Date.now()+60000)throw Error('状态时间不能在未来');if(Number.isFinite(start)&&end<start)throw Error('状态切换不能早于本次开始时间');
   const logs=await all('logs');const props={'任务状态':{select:next},'状态开始时间':{date:ts},'状态结束时间':{date:C.terminal(next)?ts:null}};if(next==='完成')props['任务进度']={number:100};else if(C.terminal(cur))props['任务进度']={number:0};

@@ -33,7 +33,21 @@ function taskTime(t,logs,now=Date.now(),range){
  return {doing,paused:length(merge(select('暂停'))),waiting:length(merge(select(STATUS[0]))),elapsed:Number.isFinite(created)?Math.max(0,finish-created):0,
   intervals,overlap,segments:segments.sort((a,b)=>b.start-a.start),issues:[...new Set(issues)],running:state==='进行中'&&Number.isFinite(start)&&start<=now,runningSince:start};
 }
-function summary(tasks,logs,now=Date.now(),range){let rows=[],all=[];for(const t of tasks){if(t['回收站'])continue;let time=taskTime(t,logs,now,range);if(time.doing>0){rows.push({task:t,...time});all.push(...time.intervals);}}rows.sort((a,b)=>b.doing-a.doing);const total=rows.reduce((a,b)=>a+b.doing,0),unique=length(merge(all));return {rows,total,unique,overlap:total-unique};}
+function indexLogs(logs){
+ const index=new Map();
+ for(const row of logs){const key=row['任务ID'];if(!index.has(key))index.set(key,[]);index.get(key).push(row);}
+ return index;
+}
+function workDays(notes){
+ const index=new Map();
+ for(const row of notes)if(row['来源']==='OneDay.Lite/worklog'&&row['关联任务ID']&&Number.isFinite(stamp(row['创建时间']))){
+  const date=localDay(new Date(row['创建时间']));
+  if(!index.has(date))index.set(date,new Set());
+  index.get(date).add(row['关联任务ID']);
+ }
+ return index;
+}
+function summary(tasks,logs,now=Date.now(),range){let rows=[],all=[];for(const t of tasks){if(t['回收站'])continue;let time=taskTime(t,Array.isArray(logs)?logs:logs.get(id(t))||[],now,range);if(time.doing>0){rows.push({task:t,...time});all.push(...time.intervals);}}rows.sort((a,b)=>b.doing-a.doing);const total=rows.reduce((a,b)=>a+b.doing,0),unique=length(merge(all));return {rows,total,unique,overlap:total-unique};}
 function weekDays(ds){let d=new Date(ds+'T12:00:00'),offset=(d.getDay()+6)%7;return Array.from({length:7},(_,i)=>B.plusDays(ds,i-offset));}
 function monthDays(ds){const first=ds.slice(0,7)+'-01',d=new Date(first+'T12:00:00'),start=weekDays(first)[0];const last=new Date(d.getFullYear(),d.getMonth()+1,0);const days=(last-new Date(start+'T12:00:00'))/86400000+1;return Array.from({length:Math.ceil(days/7)*7},(_,i)=>B.plusDays(start,i));}
 function shiftMonth(ds,n){const d=new Date(ds+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+n);return localDay(d);}
@@ -42,7 +56,7 @@ const progressDays=t=>String(t['推进日期']||'').split(',').filter(B.validDat
 const completedDay=t=>t['任务状态']==='完成'?(day(t['实际完成日期'])||(Number.isFinite(stamp(t['状态结束时间']||t['状态开始时间']))?localDay(new Date(t['状态结束时间']||t['状态开始时间'])):'')):'';
 const taskState=t=>(t['任务状态']||STATUS[0])===STATUS[0]&&t['轻量进行中']?STATUS[1]:t['任务状态']||STATUS[0];
 const assignedDay=(t,today)=>{const date=day(t['分配日期']);return date>=today?date:'';};
-const deadlineDay=t=>day(t['最后期限']||t['计划截止时间']);
+const deadlineDay=t=>day(t['最后期限']);
 function dayLane(t,ds,today,timed=false){
  if(t['回收站'])return '';
  if(completedDay(t)===ds)return 'done';
@@ -155,5 +169,5 @@ function toggleCheck(s,line){let a=s.split('\n');if(a[line])a[line]=a[line].repl
 function plain(s){return String(s||'').replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[#*_`~>|]/g,'').replace(/\[[ xX]\]/g,'').replace(/\s+/g,' ').trim();}
 function taskTitle(markdown){return String(markdown||'').trimStart().split(/\r?\n/,1)[0].replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s*)?|\d+[.)]\s+)/,'').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\*([^*]+)\*/g,(_,a,b,c,d,e)=>a||b||c||d||e).trim().slice(0,300);}
 function taskContent(task){const title=String(task?.['任务标题']||''),body=String(task?.['任务详情']??task?.['任务描述']??'');return /^<!--oneday-diagram:\d+-->/.test(body)||!body.trim()?title:!title.trim()||taskTitle(body)===title.trim()?body:title+'\n\n'+body;}
-return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,progressDays,completedDay,taskState,assignedDay,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
+return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,indexLogs,workDays,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,progressDays,completedDay,taskState,assignedDay,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
 });

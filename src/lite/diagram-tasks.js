@@ -6,7 +6,7 @@
 'use strict';
 
 function summary(row){
- return{id:C.id(row),title:row['任务标题']||'未命名任务',body:row['任务详情']||'',status:row['任务状态']||C.STATUS[0],missing:!!row['回收站'],trashed:!!row['回收站']};
+ return{id:C.id(row),title:row['任务标题']||'未命名任务',body:row['任务详情']||'',status:C.taskState(row),missing:!!row['回收站'],trashed:!!row['回收站']};
 }
 
 function resolve(node,row){

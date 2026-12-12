@@ -152,7 +152,7 @@ test('health checks schema and R2 without returning any personal data', async t 
   await create(env, 'notes', 'secret', { '便签内容': { text: 'private content' } });
   const health = await call(env, '/health', { user: null });
   assert.equal(health.status, 200);
-  assert.deepEqual(health.data, { ok: true, database: true, files: true, version: '1.11.0' });
+  assert.deepEqual(health.data, { ok: true, database: true, files: true, version: '2.0.0' });
   assert.equal((await call({ DB: env.DB }, '/health', { user: null })).status, 503);
   assert.equal((await call(env, '/health', { method: 'POST', user: null, body: {} })).status, 401);
 });
@@ -339,7 +339,7 @@ test('import preserves all seven tables and unknown fields, skips equal records,
   const backup = (await call(env, '/backup')).data;
   assert.equal(backup.app, 'OneDay');
   assert.equal(backup.edition, 'Sites');
-  assert.equal(backup.version, '1.11.0');
+  assert.equal(backup.version, '2.0.0');
   assert.equal(Object.values(backup.tables).flat().length, 7);
   assert.equal(Object.values((await call(env, '/backup', { user: 'bob' })).data.tables).flat().length, 0);
 });

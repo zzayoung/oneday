@@ -21,7 +21,7 @@ const actions={
  'capture-type':()=>{captureKind(UI.captureKind==='task'?'note':'task');$('captureInput').focus();},'parse-toggle':()=>{UI.parsed=!UI.parsed;L.save('parsed',UI.parsed);L.paintCapture();},
  'open-task':el=>L.openTask(el.dataset.id),'open-note':el=>L.openNote(el.dataset.id),status:el=>L.changeStatus(el.dataset.id,el.dataset.next),
  'delete-task':el=>L.run(()=>L.deleteTask(el.dataset.id),el),
- 'status-menu':el=>L.statusMenu(el.dataset.id),plan:el=>L.openDayAssignment(el.dataset.id),'completion-day':el=>L.openCompletionDay(el.dataset.id),'progress-day':el=>L.run(async()=>{await L.markDayProgress(el.dataset.id,el.dataset.date);L.toast(el.dataset.date?'已记录推进':'已记下今天的推进');},el),'quick-assign':el=>L.run(async()=>{await L.assignTaskDay(el.dataset.id,C.plusDays(C.localDay(),Number(el.dataset.offset)));L.toast(el.dataset.offset==='0'?'已加入今天':'已加入明天');},el),'day-events':el=>L.openDayEvents(el.dataset.date),'calendar-weather':()=>L.openCalendarWeather(),priority:el=>L.choosePriority(el.dataset.id),tags:el=>L.openTags(el.dataset.id),
+ 'status-menu':el=>L.statusMenu(el.dataset.id),plan:el=>L.openDayAssignment(el.dataset.id),'completion-day':el=>L.openCompletionDay(el.dataset.id),'progress-day':el=>L.run(async()=>{await L.markDayProgress(el.dataset.id,el.dataset.date);L.toast(el.dataset.date?'已记录推进':'已记下今天的推进');},el),'quick-assign':el=>L.run(async()=>{if(!await L.assignTaskDay(el.dataset.id,C.plusDays(C.localDay(),Number(el.dataset.offset))))return;L.toast(el.dataset.offset==='0'?'已加入今天':'已加入明天');},el),'day-events':el=>L.openDayEvents(el.dataset.date),'calendar-weather':()=>L.openCalendarWeather(),priority:el=>L.choosePriority(el.dataset.id),tags:el=>L.openTags(el.dataset.id),
  'time-detail':el=>L.openTimeDetail(el.dataset.id),'correct-current':el=>L.correctCurrent(el.dataset.id),
  'new-on-day':el=>L.newTaskDialog({date:el.dataset.date}),'new-subtask':el=>L.newTaskDialog({parent:el.dataset.id}),'day-timeline':el=>L.openDayTimeline?.(el.dataset.date||UI.date,el.dataset.id||''),
  'unscheduled-toggle':()=>{UI.unscheduled=!UI.unscheduled;L.render();},'show-unscheduled':()=>{UI.filter='unscheduled';view('board');},
@@ -29,7 +29,8 @@ const actions={
  'board-jump':el=>{UI.boardColumn=Number(el.dataset.column);const node=document.querySelectorAll('.board-col')[UI.boardColumn];node?.scrollIntoView({behavior:'smooth',block:'nearest',inline:'start'});},
  'task-more':el=>L.taskMore(el.dataset.id),'notes-filter':el=>{const i=L.recordCategories().findIndex(x=>x[0]===el.dataset.value);if(L.workspaceSwipe&&UI.tab==='notes')L.workspaceSwipe.go(i);else{UI.noteFilter=el.dataset.value;L.render();}},'note-more':el=>L.noteMore(el.dataset.id),'convert-note':el=>L.convertNote(el.dataset.id),
  filters:()=>L.openFilters(),'reset-filter':()=>{UI.filter='all';UI.priority='';UI.tag='';L.render();},
- stats:()=>view('stats'),search:()=>L.openSearch(),settings:()=>L.openSettings(),refresh:()=>refresh(),help:()=>L.openHelp()
+ stats:()=>view('stats'),search:()=>L.openSearch(),settings:()=>L.openSettings(),refresh:()=>refresh(),help:()=>L.openHelp(),
+ 'resume':el=>L.openResume(el.dataset.id),'desk':()=>L.openDesk()
 };L.actions=actions;
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el||el.disabled||el.closest('[inert]'))return;if(el.matches('.record-card')&&e.target.closest('a,button,input,select,textarea'))return;const fn=actions[el.dataset.act];if(fn){e.preventDefault();Promise.resolve(fn(el,e)).catch(L.handleError);}});
 document.addEventListener('change',e=>{if(e.target.id==='calendarMode'){UI.calendar=e.target.value;L.save('calendar',UI.calendar);L.render();}});

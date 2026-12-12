@@ -7,6 +7,8 @@ L.assignTaskDay=async function(id,date){
  const task=L.find(id);
  if(!task||C.terminal(task['任务状态']))throw Error('只能分配未完成的任务');
  if(date&&(!C.validDate(date)||date<C.localDay()))throw Error('分配日期不能早于今天');
+ const end=C.day(task['计划截止时间']||task['计划开始时间']);
+ if(date&&end>=C.localDay()&&!C.onDay(task,date))return L.saveTaskSchedule(id,{...C.movePlan(task,date),'分配日期':{date}},task,{keepStatus:true});
  return L.store.patch('tasks',id,{'分配日期':{date:date||null}},task,{guardFields:['任务状态']});
 };
 L.markDayProgress=async function(id,date=C.localDay()){
@@ -38,7 +40,7 @@ L.openDayAssignment=function(id){
  if(!task||C.terminal(task['任务状态']))return;
  const today=C.localDay(),tomorrow=C.plusDays(today,1),assigned=C.assignedDay(task,today),field=(name,label,value,min='')=>'<label class="form-label">'+label+'<input class="input" type="date" data-field="'+name+'" value="'+E(C.day(value))+'"'+(min?' min="'+min+'"':'')+'></label>';
  L.dialog({title:'安排任务',body:'<div class="form-stack"><div class="day-quick-options"><button class="button" data-day-shortcut="'+today+'">今天</button><button class="button" data-day-shortcut="'+tomorrow+'">明天</button><button class="button" data-day-shortcut="">清除单日分配</button></div>'+field('day','选日期',assigned,today)+'<details><summary>截止日与推进区间</summary><div class="form-stack day-assignment-extra">'+field('deadline','截止日',task['最后期限'])+'<div class="form-two">'+field('from','推进开始日',task['推进开始日'])+field('to','推进结束日',task['推进结束日'])+'</div></div></details></div>',footer:'<button class="button" data-timed-assignment>安排具体时刻</button><button class="button primary" data-save-assignment>保存</button>',onMount:d=>{
-  d.element.addEventListener('click',e=>{const short=e.target.closest('[data-day-shortcut]');if(short)L.run(async()=>{await L.assignTaskDay(id,short.dataset.dayShortcut);d.close();},short);});
+  d.element.addEventListener('click',e=>{const short=e.target.closest('[data-day-shortcut]');if(short)L.run(async()=>{if(await L.assignTaskDay(id,short.dataset.dayShortcut))d.close();},short);});
   d.on('[data-save-assignment]','click',e=>L.run(async()=>{
    const read=name=>d.q('[data-field="'+name+'"]').value;
    const date=read('day'),deadline=read('deadline'),from=read('from'),to=read('to');
@@ -46,7 +48,9 @@ L.openDayAssignment=function(id){
    if((from||to)&&(!from||!to||from>to))throw Error('请选择完整的推进区间，结束日不能早于开始日');
    const props={'分配日期':{date:date||null},'最后期限':{date:deadline||null},'推进开始日':{date:from||null},'推进结束日':{date:to||null}};
    const changes=C.diffProps(props,task);
-   if(Object.keys(changes).length)await L.store.patch('tasks',id,changes,task,{guardFields:['任务状态']});
+   if(changes['分配日期']&&date&&C.day(task['计划截止时间']||task['计划开始时间'])>=today&&!C.onDay(task,date)){
+    if(!await L.saveTaskSchedule(id,{...changes,...C.movePlan(task,date)},task,{keepStatus:true}))return;
+   }else if(Object.keys(changes).length)await L.store.patch('tasks',id,changes,task,{guardFields:['任务状态']});
    d.close();
   },e.currentTarget));
   d.on('[data-timed-assignment]','click',async()=>{await d.close();L.openPlan(id,{date:assigned||today});});
@@ -73,9 +77,9 @@ L.openDayBoard=function(date,{scrollTop=0,focusId=''}={}){
     const now=C.localDay(),past=date<now,rows=L.sort(L.tasks()),planned=[],actual=[],available=[];
     create.hidden=past;add.querySelector('span').textContent=past?'补记推进':'选已有待办';
     const start=new Date(date+'T00:00:00').getTime(),end=new Date(C.plusDays(date,1)+'T00:00:00').getTime();
-    const timed=new Set(C.summary(rows,L.store.data.logs,Date.now(),[start,end]).rows.map(row=>C.id(row.task)));
+    const worked=C.workDays(L.store.data.notes).get(date),timed=new Set(C.summary(rows,L.store.data.logs,Date.now(),[start,end]).rows.map(row=>C.id(row.task)));
     for(const task of rows){
-     const id=C.id(task),done=C.completedDay(task)===date,advanced=timed.has(id)||C.progressDays(task).includes(date);
+     const id=C.id(task),done=C.completedDay(task)===date,advanced=worked?.has(id)||timed.has(id)||C.progressDays(task).includes(date);
      if(done||advanced)actual.push({task,done});
      else if(C.dayLane(task,date,now))planned.push({task,done:false});
      else if(!C.terminal(task['任务状态'])&&picking){
@@ -92,7 +96,7 @@ L.openDayBoard=function(date,{scrollTop=0,focusId=''}={}){
      const id=C.id(task),deadline=C.deadlineDay(task),open=!C.terminal(task['任务状态']);
      const status=done?'已完成':didWork?'已推进':'';
      const actions=done?button('completion','改日期',id):open?
-      (date===now&&!didWork?button('progress','记录推进',id):'')+(date===now?button('done','完成',id):'')+(!past?button('reschedule','调整安排',id):''):'';
+      (date===now&&!didWork?button('progress','记录推进',id):'')+(date===now?button('done','完成',id):'')+(date===now?button('resume','接续',id):'')+(!past?button('reschedule','调整安排',id):''):'';
      return '<div class="day-board-card"><div class="day-board-card-title"><button class="day-board-name" data-day-action="open" data-id="'+E(id)+'">'+E(task['任务标题'])+'</button>'+(status?'<span class="day-board-state">'+status+'</span>':'')+
       (open&&deadline?'<small class="'+(deadline<now?'danger-text':'muted')+'">'+(deadline<now?'逾期 ':'截止 ')+E(deadline)+'</small>':'')+'</div>'+
       (actions?'<div class="day-board-card-actions">'+actions+'</div>':'')+'</div>';
@@ -117,6 +121,7 @@ L.openDayBoard=function(date,{scrollTop=0,focusId=''}={}){
      await d.close();
      await L.openTask(id,{dayContext:{date,returnToDay:()=>L.openDayBoard(date,{scrollTop:position,focusId:id})}});
     }
+    if(action==='resume')L.openResume(id);
     if(action==='completion')L.openCompletionDay(id);
     if(action==='reschedule')L.openDayAssignment(id);
     if(['assign','progress','backfill','done'].includes(action))L.run(async()=>{
@@ -129,7 +134,7 @@ L.openDayBoard=function(date,{scrollTop=0,focusId=''}={}){
       if(!saved)return;
       L.toast(b.textContent==='移到这天'?'已移到 '+date:'已加入 '+date);
      }
-     if(action==='progress'||action==='backfill'){await L.markDayProgress(id,date);L.toast('已记录推进');}
+     if(action==='progress'||action==='backfill'){await L.markDayProgress(id,date);L.toast('已记录推进',{label:'补一句',run:()=>L.openResume(id)});}
      if(action==='done')await L.changeStatus(id,'完成');
      if(action==='assign'||action==='backfill'){picking=false;search.value='';}
      paint();focusTask(id);

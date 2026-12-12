@@ -39,7 +39,7 @@ test('actual Workers runtime: D1 CAS/import and R2 bytes remain private and surv
 
   const health = await call('/health', { user: null });
   assert.equal(health.status, 200, JSON.stringify(health.data));
-  assert.deepEqual(health.data, { ok: true, database: true, files: true, version: '1.11.0' });
+  assert.deepEqual(health.data, { ok: true, database: true, files: true, version: '2.0.0' });
   assert.equal((await call('/records/tasks', { user: null })).status, 401);
 
   const createBody = { recordId: 'persist-task', requestId: 'create-persist-task', properties: {
