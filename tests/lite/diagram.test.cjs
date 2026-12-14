@@ -3,6 +3,30 @@ const {test}=require('node:test'),A=require('node:assert/strict');
 const D=require('../../src/lite/diagram-core.js');
 const clone=value=>JSON.parse(JSON.stringify(value));
 
+test('reconnecting keeps line identity and style, and only removes an isolated placeholder topic',()=>{
+ const doc={...D.create(),nodes:[],edges:[]};
+ const root=D.addNode(doc,{text:'根节点'}),placeholder=D.addNode(doc),named=D.addNode(doc,{text:'确认合同'}),other=D.addNode(doc,{text:'提交'});
+ const edge=D.connect(doc,root.id,placeholder.id,{kind:'branch',label:'确认',fromPort:'right'});
+ Object.assign(edge,{route:'curve',pattern:'dash',arrow:'both'});
+ const id=edge.id;
+ D.reconnect(doc,edge,'to',named.id,'top');
+ A.deepEqual(edge,{id,from:root.id,to:named.id,kind:'branch',label:'确认',fromPort:'right',toPort:'top',route:'curve',pattern:'dash',arrow:'both'});
+ A.equal(doc.nodes.includes(placeholder),false);
+ const back=D.connect(doc,named.id,other.id,{kind:'branch'});
+ A.throws(()=>D.reconnect(doc,edge,'from',other.id,'right'),/循环/);
+ A.equal(edge.from,root.id);
+ A.throws(()=>D.reconnect(doc,back,'from',other.id,'left'),/另一个节点/);
+ D.removeNodes(doc,[other.id]);
+ const replacement=D.addNode(doc,{text:'提交'});
+ D.reconnect(doc,edge,'to',replacement.id,'left');
+ A.equal(doc.nodes.includes(named),true);
+ const connected=D.addNode(doc,{parentId:replacement.id}),next=D.addNode(doc,{text:'下一步'});
+ D.connect(doc,connected.id,next.id,{kind:'flow'});
+ D.reconnect(doc,doc.edges.find(e=>e.to===connected.id),'to',next.id,'left');
+ A.equal(doc.nodes.includes(connected),true);
+ A.deepEqual(D.decode(D.encode(doc)),doc);
+});
+
 test('mind map and cyclic flow templates round-trip with independent JSON data',()=>{
  for(const kind of ['mindmap','flowchart']){const doc=D.create(kind,'本周工作'),loaded=D.decode(D.encode(doc));A.deepEqual(loaded,doc);A.notEqual(loaded.nodes,doc.nodes);A.equal(loaded.nodes.length,4);A.equal(new Set(loaded.nodes.map(n=>n.id)).size,4);}
  const flow=D.create('flowchart');A.deepEqual(flow.edges.filter(e=>e.label).map(e=>e.label).sort(),['否','是']);A.equal(flow.nodes.filter(n=>n.shape==='diamond').length,1);
@@ -109,7 +133,7 @@ test('SVG exports all content independent of viewport and collapse without scrip
 
 test('SVG uses shape paths, multiline text and arrowheads; search outline includes all labels',()=>{
  const doc=D.create('flowchart');doc.nodes[1].text='整理方案\n核对数据';doc.nodes[1].height=96;const svg=D.svg(doc);
- A.match(svg,/<ellipse/);A.match(svg,/<rect/);A.match(svg,/<tspan[^>]*>整理方案<\/tspan>/);A.match(svg,/<tspan[^>]*>核对数据<\/tspan>/);A.match(svg,/<tspan[^>]*>需要调整？<\/tspan>/);A.match(svg,/ Z" fill="#738092"/);A.match(D.outline(doc),/整理方案\n核对数据/);A.match(D.outline(doc),/需要调整？/);A.match(D.outline(doc),/否\n是/);
+ A.match(svg,/<ellipse/);A.match(svg,/<rect/);A.match(svg,/<tspan[^>]*>整理方案<\/tspan>/);A.match(svg,/<tspan[^>]*>核对数据<\/tspan>/);A.match(svg,/<tspan[^>]*>需要调整？<\/tspan>/);A.match(svg,/marker-end="url\(#edge-arrow\)"/);A.match(D.outline(doc),/整理方案\n核对数据/);A.match(D.outline(doc),/需要调整？/);A.match(D.outline(doc),/否\n是/);
 });
 
 test('the released v1 mixed canvas migrates losslessly to v2 without rewriting layout or connections',()=>{
@@ -169,10 +193,10 @@ test('self-loops route outside their node at every port pair and stay inside exp
  }
 });
 
-test('export distinguishes relation, condition and loop and resolves task status without losing missing references',()=>{
+test('export applies explicit line styles and resolves task status without losing missing references',()=>{
  const doc=D.create(),task=D.addNode(doc,{nodeKind:'task',taskId:'task-a',text:'完成发布'}),other=doc.nodes[1];
- task.taskStatus='完成';D.connect(doc,task.id,other.id,{kind:'relation',label:'资料'});D.connect(doc,other.id,task.id,{kind:'condition',label:'通过'});D.connect(doc,task.id,task.id,{kind:'loop',label:'再检查'});
- let svg=D.svg(doc);A.match(svg,/stroke-dasharray="6 5"/);A.match(svg,/fill="#b9854b"/);A.match(svg,/fill="#9780bc"/);A.match(svg,/>完成<\/text>/);A.match(D.outline(doc),/完成发布 · 完成/);
+ task.taskStatus='完成';const relation=D.connect(doc,task.id,other.id,{kind:'relation',label:'资料'});relation.pattern='dash';relation.arrow='both';D.connect(doc,other.id,task.id,{kind:'condition',label:'通过'});D.connect(doc,task.id,task.id,{kind:'loop',label:'再检查'});
+ let svg=D.svg(doc);A.match(svg,/stroke-dasharray="6 5"/);A.match(svg,/marker-start="url\(#edge-arrow\)"/);A.match(svg,/>通过<\/text>/);A.match(svg,/>再检查<\/text>/);A.match(svg,/>完成<\/text>/);A.match(D.outline(doc),/完成发布 · 完成/);
  task.taskMissing=true;task.taskTrashed=true;svg=D.svg(doc);A.match(svg,/任务已在回收站/);A.match(D.outline(doc),/完成发布 · 任务已在回收站/);
  task.taskTrashed=false;A.match(D.outline(doc),/完成发布 · 任务已移除/);A.equal(task.taskId,'task-a');
 });
@@ -192,4 +216,73 @@ test('node annotations survive reopening and reject invalid dates',()=>{
  A.equal(reopened.nodes[0].when,'2026-12-11T15:00');
  node.when='2026-02-30';
  A.throws(()=>D.decode(D.encode(doc)),/时间点无效/);
+});
+
+
+test('summarizing the same or expanded selection reuses its summary and preserves its content and edges',()=>{
+ const doc={...D.create(),nodes:[],edges:[]};
+ const ids=['1','2','3','4','5','6'].map((label,index)=>D.addNode(doc,{text:label,x:index*200,y:index*80}).id);
+ const summary=D.addSummary(doc,ids.slice(0,3));
+ summary.text='合同准备';
+ const edge=D.connect(doc,summary.id,ids[4]);
+ const unrelated=D.addSummary(doc,ids.slice(4));
+ A.equal(D.addSummary(doc,ids.slice(0,3).reverse()),summary);
+ A.equal(D.addSummary(doc,ids.slice(0,4)),summary);
+ A.deepEqual(doc.summaries,{[summary.id]:ids.slice(0,4),[unrelated.id]:ids.slice(4)});
+ A.equal(doc.nodes.length,8);
+ A.equal(summary.text,'合同准备');
+ A.equal(doc.edges[0],edge);
+ A.equal(D.summaryBraces(doc).length,2);
+ A.deepEqual(D.decode(D.encode(doc)),doc);
+});
+
+test('a physical connection is found in either direction and reattaching an endpoint cannot duplicate it',()=>{
+ const doc={...D.create(),nodes:[],edges:[]};
+ const [a,b,c]=[0,320,640].map(x=>D.addNode(doc,{x,y:0}));
+ const existing=D.connect(doc,a.id,b.id,{kind:'branch'});
+ const moving=D.connect(doc,b.id,c.id,{kind:'flow'});
+ A.equal(D.edgeBetween(doc,a.id,b.id),existing);
+ A.equal(D.edgeBetween(doc,b.id,a.id),existing);
+ A.equal(D.edgeBetween(doc,a.id,c.id),undefined);
+ A.throws(()=>D.reconnect(doc,moving,'to',a.id,'right'),/已经连接/);
+ A.deepEqual(doc.edges,[existing,moving]);
+ A.equal(moving.to,c.id);
+});
+
+test('inserting and deleting a node restores the original line after the canvas is saved',()=>{
+ for(const kind of ['branch','condition','loop']){
+  const doc={...D.create(),nodes:[],edges:[]};
+  const a=D.addNode(doc,{x:0,y:0}),b=kind==='loop'?a:D.addNode(doc,{x:380,y:0});
+  const edge=D.connect(doc,a.id,b.id,{kind,label:'确认',fromPort:'right',toPort:kind==='loop'?'top':'left'});
+  Object.assign(edge,{route:'curve',pattern:'dash',arrow:'both'});
+  const original=clone(doc),inserted=D.insertOnEdge(doc,edge,{x:280,y:32});
+  A.deepEqual(doc.edges.map(line=>[line.from,line.to,line.kind,line.route,line.pattern,line.arrow,line.label]),[
+   [a.id,inserted.id,kind,'curve','dash','both','确认'],
+   [inserted.id,b.id,kind,'curve','dash','both','']
+  ]);
+  const saved=D.decode(D.encode(doc));
+  A.deepEqual(saved.nodes.at(-1).insertedOnEdge,doc.edges.map(line=>line.id));
+  const extra=D.addNode(saved,{x:380,y:180});
+  D.connect(saved,inserted.id,extra.id);
+  D.removeNodes(saved,[inserted.id]);
+  A.deepEqual(saved.edges,original.edges);
+  A.equal(saved.nodes.at(-1),extra);
+  D.removeNodes(saved,[extra.id]);
+  A.deepEqual(saved,original);
+ }
+});
+
+test('removing several inserted nodes joins the chain without adding a duplicate existing connection',()=>{
+ const doc={...D.create(),nodes:[],edges:[]};
+ const a=D.addNode(doc,{x:0,y:0}),b=D.addNode(doc,{x:720,y:0});
+ const edge=D.connect(doc,a.id,b.id);
+ const first=D.insertOnEdge(doc,edge,{x:355,y:32});
+ const second=D.insertOnEdge(doc,edge,{x:270,y:32});
+ D.removeNodes(doc,[first.id,second.id]);
+ A.deepEqual(doc.edges,[edge]);
+ A.equal(edge.to,b.id);
+ const third=D.insertOnEdge(doc,edge,{x:355,y:32});
+ const reverse=D.connect(doc,b.id,a.id);
+ D.removeNodes(doc,[third.id]);
+ A.deepEqual(doc.edges,[reverse]);
 });

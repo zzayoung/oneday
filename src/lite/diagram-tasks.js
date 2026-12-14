@@ -22,7 +22,7 @@ function project(doc,tasks){
  })};
 }
 
-function createBridge({store,changeStatus}){
+function createBridge({store,changeStatus,chooseDetails}){
  const creations=new Map();
  const current=node=>resolve(node,store.get('tasks',node.taskId));
  function available(task){if(task.missing)throw Error(task.trashed?'任务已在回收站，请先恢复。':'任务已不存在，请选择其他任务。');return task;}
@@ -48,6 +48,7 @@ function createBridge({store,changeStatus}){
   attempt.flight=(async()=>{
    let row=attempt.base;
    if(!attempt.taskId){
+    if(chooseDetails&&!attempt.intent.priority){const details=await chooseDetails(attempt.intent.title);if(!details){creations.delete(node.id);return null;}Object.assign(attempt.intent,details);}
     const resumed=await store.resumeTaskCreation(attempt.intent);
     row=resumed||await store.createTask(attempt.intent,{intent:attempt.intent});
     attempt.taskId=C.id(row);attempt.base=row;

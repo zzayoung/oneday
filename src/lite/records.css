@@ -14,20 +14,28 @@
 .creation-sheet:not([data-category="待办"]) .record-category-control{grid-column:1/-1}
 .creation-sheet .dialog-header h2{font-size:19px;letter-spacing:-.3px}
 .creation-sheet .dialog-footer .button.primary{min-width:120px;font-size:15px}
-.records-intro{display:flex;align-items:center;gap:14px;margin:6px 0 18px}
-.records-intro .section-label{margin:0;font-size:15px;color:var(--ink)}
-.records-intro p{font-size:13px;color:var(--muted)}
-.records-grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;padding-bottom:20px}
-.record-card{display:flex;flex-direction:column;padding:20px;border-radius:18px;min-width:0;min-height:230px;background:var(--surface);border-color:var(--line);box-shadow:0 4px 18px color-mix(in srgb,var(--ink) 3%,transparent)}
-.record-card:hover{border-color:var(--line2)}
-.record-card .note-card-header{gap:8px;margin-bottom:14px;color:var(--muted)}
-.record-card .note-card-header .pill{margin-left:auto;font-size:10px;padding:3px 7px}
-.record-preview{max-height:240px;overflow:hidden;flex:1;min-height:110px;position:relative;word-break:break-word}
-.record-preview :is(h1,h2,h3,h4){font-size:18px;font-weight:650;letter-spacing:-.3px}
-.record-preview :is(img,video){max-height:160px;object-fit:cover;border-radius:10px}
-.record-preview .md-check:disabled{opacity:1;cursor:default}
-.record-card .note-card-footer{border-top:1px solid var(--line);margin-top:14px;padding-top:12px;gap:8px}
-.record-open{margin-left:auto;color:var(--green)}
+.notes-mode .view-toolbar{display:none}
+.records-intro.records-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px}
+.records-intro .section-label{margin:0;color:var(--ink);font-size:15px}
+.records-intro .note-count{margin-left:9px;white-space:nowrap}
+.record-layout-switch button{min-height:34px}
+.records-grid{display:grid;align-items:start;gap:8px;padding-bottom:12px}
+.records-grid.records-list{grid-template-columns:minmax(0,1fr);gap:4px}
+.records-grid:not(.records-list){grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+.records-grid .record-card{display:grid;align-items:center;gap:3px 12px;min-height:0;min-width:0;padding:8px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.records-grid .record-card:hover{border-color:var(--line2)}
+.records-grid .record-card:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.records-list .record-card{grid-template-columns:minmax(0,1fr) max-content minmax(90px,max-content)}
+.record-card-copy{min-width:0}
+.record-card h3,.record-card p{overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1}
+.record-card h3{font-size:14px;font-weight:650;line-height:1.4}
+.record-card p{font-size:12px;color:var(--muted);line-height:1.4;margin-top:2px}
+.record-card-meta,.record-card-end{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:11px;white-space:nowrap}
+.record-card-meta .pill{font-size:10px;padding:3px 6px}
+.record-card-end{justify-content:flex-end}
+.records-grid:not(.records-list) .record-card{grid-template-columns:minmax(0,1fr) auto}
+.records-grid:not(.records-list) .record-card-copy{grid-column:1/-1}
+.records-grid:not(.records-list) .record-card h3,.records-grid:not(.records-list) .record-card p{-webkit-line-clamp:2}
 .notes-filter{overflow-x:auto;max-width:100%;scrollbar-width:none;padding:2px;white-space:nowrap}
 .notes-filter button{flex-shrink:0;min-height:36px;font-size:13px}
 .notes-mode .period-controls{flex:1;overflow:hidden}
@@ -41,10 +49,13 @@
  .creation-controls-row .task-duration-control label{font-size:12px}
  .creation-controls-row .task-duration-control output{font-size:13px}
  .creation-controls-row .duration-scale{font-size:9px}
- .records-grid{grid-template-columns:minmax(0,1fr);gap:12px}
- .record-card{padding:16px;min-height:210px}
- .records-intro{display:block;margin-bottom:12px}.records-intro p{margin-top:5px;font-size:12px}
- .notes-mode .toolbar-trailing{display:none}
+ .record-layout-switch button{min-height:40px}
+ .records-grid:not(.records-list){grid-template-columns:repeat(auto-fill,minmax(min(100%,145px),1fr))}
+ .records-grid .record-card{grid-template-columns:minmax(0,1fr) auto;padding:7px 8px;gap:0 5px}
+ .records-list .record-card-copy{grid-column:1/-1}
+ .record-card-meta>svg{display:none}
+ .record-card-end .icon-button{height:38px;width:28px}
+ .records-grid:not(.records-list) .record-card-meta{gap:3px;font-size:10px}
  .top-view-switch button{padding:7px 10px;font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){.record-category-options button{transition:none}}

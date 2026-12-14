@@ -308,13 +308,48 @@ test('closing an existing open log preserves its identity and rejects a concurre
   assert.equal((await call(env, '/records/logs')).data.results.length, 1);
 });
 
-test('recycled tasks reject status changes and server time rejects future starts', async t => {
+test('recycled tasks reject status changes and starting a legacy task still checks its future timestamp', async t => {
   const env = setup(t);
   await create(env, 'tasks', 'recycled', { ...props(), '回收站': { checkbox: true } });
   assert.equal((await call(env, '/tasks/recycled/status', { method: 'POST', body: { status: '进行中', expectedVersion: 1, requestId: 'recycled' } })).status, 409);
-  await create(env, 'tasks', 'future', { ...props(), '状态开始时间': { date: new Date(Date.now() + 3600000).toISOString() } });
+  const future = new Date(Date.now() + 3600000).toISOString();
+  await call(env, '/import', { method: 'POST', body: { requestId: 'old-future', tables: { tasks: [{
+    _id: 'future', '任务状态': '收集（未开始）', '状态开始时间': future,
+  }] } } });
   assert.equal((await call(env, '/tasks/future/status', { method: 'POST', body: { status: '进行中', expectedVersion: 1, requestId: 'future' } })).status, 400);
   assert.equal((await call(env, '/records/logs')).data.results.length, 0);
+});
+
+test('completion recovers tasks with a future start without writing a negative execution interval', async t => {
+  const env = setup(t), future = new Date(Date.now() + 3600000).toISOString();
+  await call(env, '/import', { method: 'POST', body: { requestId: 'legacy-future', tables: { tasks: [
+    { _id: 'waiting', '任务状态': '收集（未开始）', '状态开始时间': future },
+    { _id: 'running', '任务状态': '进行中', '状态开始时间': future },
+  ] } } });
+  for (const id of ['waiting', 'running']) {
+    const body = { status: '完成', expectedVersion: 1, requestId: 'complete-' + id, completedDate: '2026-12-08' };
+    const result = await call(env, '/tasks/' + id + '/status', { method: 'POST', body });
+    assert.equal(result.status, 200);
+    assert.equal(result.data.task['任务状态'], '完成');
+    assert.equal(result.data.task['实际完成日期'], '2026-12-08');
+    assert.equal(result.data.task['状态开始时间'], result.data.task['状态结束时间']);
+    assert.ok(Date.parse(result.data.task['状态结束时间']) <= Date.now());
+    assert.equal(result.data.log, null);
+    assert.deepEqual((await call(env, '/tasks/' + id + '/status', { method: 'POST', body })).data, result.data);
+  }
+  assert.equal((await call(env, '/records/logs')).data.results.length, 0);
+});
+
+test('a new pending task uses server time when its device reports a future start', async t => {
+  const env = setup(t), future = new Date(Date.now() + 3600000).toISOString();
+  const properties = { ...props(), '状态开始时间': { date: future } };
+  const made = await create(env, 'tasks', 'ahead-clock', properties, 'create-ahead-clock');
+  assert.equal(made.status, 201);
+  assert.ok(Date.parse(made.data.record['状态开始时间']) <= Date.now());
+  assert.deepEqual((await create(env, 'tasks', 'ahead-clock', properties, 'create-ahead-clock')).data, made.data);
+  assert.equal((await call(env, '/tasks/ahead-clock/status', {
+    method: 'POST', body: { status: '完成', expectedVersion: 1, requestId: 'complete-ahead-clock' },
+  })).status, 200);
 });
 
 test('import preserves all seven tables and unknown fields, skips equal records, and never overwrites', async t => {

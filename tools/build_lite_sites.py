@@ -14,7 +14,7 @@ def build():
     chunks = {
         '/*__LITE_CSS__*/': '\n'.join((SRC / name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css')),
         '/*__SHARED_CORE__*/': script(ROOT / 'src/core.js'),
-        '/*__LITE_CORE__*/': script(SRC / 'core.js')+'\n'+script(SRC / 'diagram-core.js')+'\n'+script(SRC / 'diagram-tasks.js'),
+        '/*__LITE_CORE__*/': script(SRC / 'core.js')+'\n'+script(SRC / 'diagram-core.js')+'\n'+script(SRC / 'task-plan.js')+'\n'+script(SRC / 'diagram-tasks.js'),
         '/*__LITE_STORE__*/': script(SRC / 'store.js'),
         '/*__LITE_ATTACHMENTS__*/': script(SRC / 'attachments.js'),
         '/*__LITE_EDITOR__*/': script(SRC / 'editor.js'),

@@ -1,7 +1,7 @@
 /* Canvas editor for standalone notes and visual tasks. */
 (function(){
 'use strict';
-const L=window.OneDayLite,D=window.OneDayDiagramCore,T=window.OneDayDiagramTasks,E=L.C.esc;
+const L=window.OneDayLite,D=window.OneDayDiagramCore,T=window.OneDayDiagramTasks,P=window.OneDayTaskPlan,E=L.C.esc;
 const copy=value=>JSON.parse(JSON.stringify(value));
 const symbols={
  mind:'M3 9h6v6H3zM15 2h6v5h-6zM15 17h6v5h-6zM9 12h3V4h3M12 12v8h3',
@@ -22,7 +22,7 @@ const cached=new Map();
 function fromBody(body){if(cached.has(body))return cached.get(body);let doc=null;try{doc=D.decode(body);}catch(_){}if(cached.size>100)cached.clear();cached.set(body,doc);return doc;}
 L.isDiagramNote=note=>D.isDiagram(note?.['便签内容']||'');
 L.diagramTitle=body=>fromBody(body)?.title||'未能读取的图示';
-L.diagramSearchText=body=>{const doc=fromBody(body);return doc?D.outline(T.project(doc,L.store.data.tasks)):'未能读取的图示';};
+L.diagramSearchText=body=>{const doc=fromBody(body);return doc?[doc.description,D.outline(T.project(doc,L.store.data.tasks))].filter(Boolean).join('\n'):'未能读取的图示';};
 L.diagramPreview=body=>{const doc=fromBody(body);if(!doc)return '<div class="diagram-preview-unavailable">图示数据无法读取，打开后可导出原文。</div>';return '<div class="diagram-card-preview" aria-hidden="true">'+D.svg(T.project(doc,L.store.data.tasks))+'</div><h3 class="diagram-card-title">'+E(doc.title)+'</h3><span class="diagram-card-count">'+doc.nodes.length+' 个节点</span>';};
 
 L.newDiagram=function(){
@@ -54,46 +54,74 @@ L.newCanvasTask=function(input,{dayTask=false}={}){
  }
  return L.openDiagram(null,{document:doc,draftKey:key,taskInput,resuming:!!saved.body,submission:saved.submission});
 };
+L.openTaskEditor=function({id,date='',parent='',area='',dayContext,allowCategory=false,category='待办'}={}){
+ const task=id?L.find(id):null;
+ if(id&&(!task||task['回收站']))return;
+ if(task)return L.openDiagram(null,{taskId:id,taskEditor:true,dayContext});
+ const draftKey='newtask.plan.'+(parent||date||'root'),saved=L.read(draftKey,{});
+ const legacy=allowCategory&&!saved.body?L.read('newrecord.root',{}):{};
+ const body=saved.body||legacy.body,doc=P.fromTask('',body);
+ if(!body)doc.description='# ';
+ const requested=saved.category||legacy.category||category;
+ category=allowCategory&&['灵感','记录','引用'].includes(requested)?requested:'待办';
+ return L.openDiagram(null,{document:doc,draftKey,taskEditor:true,dayContext,allowCategory,category,taskInput:saved.taskInput||{parent,assignDate:date,area},resuming:!!body,submission:saved.submission,legacyDraft:legacy.body?legacy:null});
+};
+
 L.openDiagram=function(id,options={}){
  const task=options.taskId?L.store.get('tasks',options.taskId):null;
  const note=id?L.store.get('notes',id):null;
- const taskCanvas=!!(options.taskId||options.taskInput),row=task||note;
+ const taskCanvas=!!(options.taskId||options.taskInput),taskEditor=!!options.taskEditor,row=task||note;
  const bodyField=taskCanvas?'任务详情':'便签内容',table=taskCanvas?'tasks':'notes';
  if((id||options.taskId)&&!row){L.toast('图示不存在，请重新读取记录。',null,true);return;}
- let doc;try{doc=copy(options.document||D.decode(row[bodyField]));}catch(error){return L.dialog({title:'图示无法读取',body:'<p class="hint">'+E(error.message)+'</p>',footer:'<button class="button" data-diagram-raw>导出原文</button>',onMount:d=>d.on('[data-diagram-raw]','click',()=>L.download('OneDay-图示原文.txt',note['便签内容']))});}
+ let doc;try{doc=copy(options.document||(taskEditor?P.fromTask(task['任务标题'],task[bodyField]):D.decode(row[bodyField])));}catch(error){return L.dialog({title:'图示无法读取',body:'<p class="hint">'+E(error.message)+'</p>',footer:'<button class="button" data-diagram-raw>导出原文</button>',onMount:d=>d.on('[data-diagram-raw]','click',()=>L.download('OneDay-图示原文.txt',row?.[bodyField]||''))});}
  if(!doc)return;
- if(L.diagramTasksStore!==L.store){L.diagramTasks=T.createBridge({store:L.store,changeStatus:(taskId,next)=>L.changeStatus(taskId,next)});L.diagramTasksStore=L.store;}
+ if(L.diagramTasksStore!==L.store){L.diagramTasks=T.createBridge({store:L.store,chooseDetails:L.chooseNewTaskDetails,changeStatus:(taskId,next)=>L.changeStatus(taskId,next)});L.diagramTasksStore=L.store;}
  const tasks=L.diagramTasks;
  let recordId=options.taskId||id||'',category=note?.['便签分类']||options.category||'灵感';
+ const isNoteCreation=()=>options.allowCategory&&category!=='待办';
  let dialog,stage,world,wires,nodeLayer,editorLayer,session=null,creation=null,creationFlight=null,timer,frame,resizeObserver,unregister,unsubscribe,disposed=false;
  let selection=new Set(doc.nodes.length?[doc.nodes[0].id]:[]),selectedEdge='',tool='select',linkStart=null,gesture=null,editing=null,space=false,locked=false,errorText='',saveState=null,titleBefore=null,labelBefore=null;
- let edgeKind='flow',taskPanelOpen=false,taskSearch='',linkTarget='',taskDrag=null,suppressTaskClick=false;
+ let taskPanelOpen=false,taskSearch='',linkTarget='',taskDrag=null,suppressTaskClick=false;
  const creatingTasks=new Set();
- let pendingDrop=null,miniBounds=null,schedulePrompt;
+ let pendingDrop=null,miniBounds=null,schedulePrompt,multiSelect=false;
+ let attachmentBuffer,descriptionInput,descriptionError='',prose='',descriptionEditing=false,descriptionBase=null,canvasShown=false;
+ let assignDate=options.taskInput?.assignDate||'',priority=options.taskInput?.priority||'',area=options.taskInput?.area||'',dayMode=options.taskInput?.dayMode||'',canonical=taskEditor?P.write(doc):'',openedDocument=D.encode(doc);
+ if(taskEditor&&doc.description!=='# '){try{prose=P.read(doc.description,doc).prose;}catch(error){descriptionError=error.message;}}
  if(options.selectionId&&doc.nodes.some(n=>n.id===options.selectionId))selection=new Set([options.selectionId]);
  const initialContent=copy(doc),undo=[],redo=[],pointers=new Map(),nodeElements=new Map(),edgeElements=new Map();
  const draftKey=options.draftKey||'newrecord.diagram.'+D.uid('draft');
  let creationSubmitted=options.submission||null;
- const marker='diagram-arrow-'+D.uid('m');
+ const marker='diagram-arrow-'+D.uid('m'),previousController=L.diagramController;
  const sameContent=(a,b)=>JSON.stringify({...a,view:null})===JSON.stringify({...b,view:null});
  const currentNode=()=>doc.nodes.find(n=>n.id===[...selection][0]);
  const currentEdge=()=>doc.edges.find(edge=>edge.id===selectedEdge);
  function paintSave(state=saveState){
   if(state)saveState=state;
   const status=dialog?.q('[data-diagram-save-state]');if(!status)return;
+  status.disabled=!!attachmentBuffer?.pending;
   const issue=errorText||state?.error;
-  status.textContent=issue?'未保存 · 重试':locked?'发现未保存草稿':state?.saving||creationFlight?'保存中…':state?.dirty||(!recordId&&creation)?'待保存…':window.__ONEDAY_LOCAL__?'已保存到本机':'已保存';
+  status.textContent=issue?'未保存 · 重试':taskEditor&&!recordId&&!creationFlight?(isNoteCreation()?'保存记录':'保存任务'):locked?'发现未保存草稿':state?.saving||creationFlight?'保存中…':state?.dirty||(!recordId&&creation)?'待保存…':window.__ONEDAY_LOCAL__?'已保存到本机':'已保存';
   status.classList.toggle('has-error',!!issue);status.title=issue||'立即保存';
  }
  function syncContent(schedule=true){
   if(disposed||locked)return;
+  if(taskEditor){
+   const text=P.write(doc);
+   if(!descriptionError&&!descriptionEditing&&canonical!==text){
+    doc.description=P.write(doc,prose);
+    const cursor=descriptionInput.selectionStart;
+    descriptionInput.value=doc.description;
+    descriptionInput.setSelectionRange(Math.min(cursor,descriptionInput.value.length),Math.min(cursor,descriptionInput.value.length));
+   }
+   canonical=text;
+  }
   const body=D.encode(doc);
   if(session){
    if(session.values[bodyField]!==body)session.change(bodyField,body);
    if(taskCanvas){if(session.values['任务标题']!==doc.title)session.change('任务标题',doc.title);}
    else if(session.values['便签分类']!==category)session.change('便签分类',category);
   }
-  else if(creation){creation.set({...creation.values,body,category,submission:creationSubmitted});clearTimeout(timer);if(schedule&&!L.capturingDrafts&&(!taskCanvas||(!options.taskInput?.date&&(doc.title!=='新建规划'||doc.nodes.length>1))))timer=setTimeout(()=>saveNow().catch(()=>{}),650);}
+  else if(creation){creation.set({...creation.values,body,category,submission:creationSubmitted,...(taskEditor?{taskInput:{...options.taskInput,assignDate,priority,area,dayMode}}:{})});clearTimeout(timer);if(!taskEditor&&schedule&&!L.capturingDrafts&&(!taskCanvas||(!options.taskInput?.date&&(doc.title!=='新建规划'||doc.nodes.length>1))))timer=setTimeout(()=>saveNow().catch(()=>{}),650);}
   paintSave();
  }
  function attachSession(row){
@@ -101,24 +129,46 @@ L.openDiagram=function(id,options={}){
   const fields=taskCanvas?{'任务详情':row['任务详情'],'任务标题':row['任务标题']}:{'便签内容':row['便签内容'],'便签分类':row['便签分类']};
   session=L.draftSession(table,recordId,fields,state=>{locked=!!state.draft;paintSave(state);});
   session.sync(row);locked=!!session.draft;
-  if(locked){dialog.q('[data-diagram-draft]').innerHTML=L.draftHTML(session);stage.setAttribute('aria-disabled','true');dialog.q('[data-diagram-title]').readOnly=true;}
+  if(locked){dialog.q('[data-diagram-draft]').innerHTML=L.draftHTML(session);stage.setAttribute('aria-disabled','true');dialog.q('[data-diagram-title]').readOnly=true;if(descriptionInput)descriptionInput.readOnly=true;}
  }
  async function saveNow(){
   clearTimeout(timer);if(disposed||locked)return;
+  await attachmentBuffer?.whenReady();
+  if(taskEditor&&recordId&&openedDocument===D.encode(doc)&&!session.dirty)return;
+  if(taskEditor&&!recordId&&!P.titleOf(doc.description,''))throw Error(isNoteCreation()?'先给记录起个名字':'先给任务起个名字');
   syncContent(false);
   try{
    const body=D.encode(doc);
    if(new TextEncoder().encode(JSON.stringify(body)).length>480*1024)throw Error('图示超过记录容量。草稿仍在本机，可导出 JSON 后减少节点文字。');
    if(session){await session.flush();errorText='';paintSave();return;}
    if(creationFlight){const row=await creationFlight;if(!row)throw Error('待办尚未添加');if(session)await session.flush();return;}
-   if(!creationSubmitted)creationSubmitted={body,category,...(taskCanvas?{task:{...options.taskInput,title:doc.title,body}}:{})};
+   if(!creationSubmitted){
+    if(taskEditor&&!isNoteCreation()){
+     if(!L.taskPriorities.includes(priority)){
+      L.toast('请先选择优先级',null,true);
+      dialog.q('[data-plan-choice=priority]').focus();
+      return;
+     }
+     if(assignDate&&!dayMode){const choice=await L.chooseTaskDayMode(assignDate,doc.title,area);if(!choice)return;dayMode=choice.dayMode;area=choice.area??area;}
+    }
+    const record=isNoteCreation();
+    const rootChanged=JSON.stringify({...doc.nodes[0],text:''})!==JSON.stringify({...initialContent.nodes[0],text:''});
+    creationSubmitted={body:record&&doc.nodes.length===1&&!doc.edges.length&&!rootChanged?doc.description:body,category,
+     ...(taskCanvas&&!record?{task:{...options.taskInput,...(taskEditor?{assignDate,dayMode,priority,area}:{}),title:doc.title,body}}:{})};
+   }
    creation.set({...creation.values,body,category,submission:creationSubmitted});
-   creationFlight=taskCanvas?L.createScheduledTask(creationSubmitted.task,{present:plan=>schedulePrompt.present(plan)}):L.store.createNote(creationSubmitted.body,creationSubmitted.category);paintSave();
+   creationFlight=creationSubmitted.task?L.createScheduledTask(creationSubmitted.task,{present:plan=>schedulePrompt.present(plan)}):L.store.createNote(creationSubmitted.body,creationSubmitted.category);paintSave();
    const row=await creationFlight;creationFlight=null;
    schedulePrompt?.clear();
    if(!row){creationSubmitted=null;creation.set({...creation.values,body,category,submission:null});throw Error('待办尚未添加');}
    creation.acknowledge(creation.values);creation.dispose();creation=null;
-   attachSession(row);errorText='';syncContent(false);await session.flush();paintSave();
+   if(options.legacyDraft&&L.C.same(L.read('newrecord.root',{}),options.legacyDraft))L.remove('newrecord.root');
+   if(options.allowCategory&&!creationSubmitted.task){
+    cleanup();await dialog.close(true);
+    L.toast('已添加到记录库',{label:'打开',run:()=>L.openNote(L.C.id(row))});
+    return;
+   }
+   attachSession(row);openedDocument=D.encode(doc);errorText='';syncContent(false);await session.flush();paintSave();if(taskEditor)paintTaskPlanActions();
   }catch(error){creationFlight=null;errorText=error.message;paintSave();throw error;}
  }
  function remember(before){if(sameContent(before,doc))return;undo.push(before);if(undo.length>60)undo.shift();redo.length=0;}
@@ -128,7 +178,11 @@ L.openDiagram=function(id,options={}){
  }
  function history(back){
   if(locked)return;finishEdit();const source=back?undo:redo,target=back?redo:undo;if(!source.length)return;
-  target.push(copy(doc));const view=doc.view;doc=source.pop();doc.view=view;selection=new Set([...selection].filter(id=>doc.nodes.some(n=>n.id===id)));if(!doc.edges.some(e=>e.id===selectedEdge))selectedEdge='';renderScene();syncContent();
+  target.push(copy(doc));const view=doc.view;doc=source.pop();doc.view=view;
+  if(taskEditor){
+   descriptionError='';try{prose=P.read(doc.description,doc).prose;}catch(error){descriptionError=error.message;}
+   canonical=P.write(doc);descriptionInput.value=doc.description;paintTaskPlanActions();
+  }selection=new Set([...selection].filter(id=>doc.nodes.some(n=>n.id===id)));if(!doc.edges.some(e=>e.id===selectedEdge))selectedEdge='';renderScene();syncContent();
  }
  function point(clientX,clientY){const rect=stage.getBoundingClientRect();return{x:(clientX-rect.left-doc.view.x)/doc.view.zoom,y:(clientY-rect.top-doc.view.y)/doc.view.zoom};}
  function paintView(){stage.style.setProperty('--diagram-inverse-zoom',1/doc.view.zoom);world.style.transform='translate('+doc.view.x+'px,'+doc.view.y+'px) scale('+doc.view.zoom+')';stage.style.backgroundSize=(24*doc.view.zoom)+'px '+(24*doc.view.zoom)+'px';stage.style.backgroundPosition=doc.view.x+'px '+doc.view.y+'px';dialog.q('[data-diagram-zoom]').textContent=Math.round(doc.view.zoom*100)+'%';paintMap();}
@@ -151,17 +205,19 @@ L.openDiagram=function(id,options={}){
   view.setAttribute('width',stage.clientWidth/zoom);view.setAttribute('height',stage.clientHeight/zoom);
  }
  function paintEdges(){
-  for(const edge of D.visible(doc).edges){const el=edgeElements.get(edge.id);if(!el)continue;const g=D.geometry(doc,edge);el.querySelectorAll('path').forEach(p=>p.setAttribute('d',g.d));const label=el.querySelector('text');label.setAttribute('x',g.labelX);label.setAttribute('y',g.labelY);label.textContent=edge.label;}
+  const visible=D.visible(doc);
+  wires.querySelector('.diagram-summary-wires').innerHTML=D.summaryBraces(doc,visible).map(brace=>'<path class="diagram-summary-wire" d="'+brace.d+'"/>').join('');
+  for(const edge of visible.edges){const el=edgeElements.get(edge.id);if(!el)continue;const g=D.geometry(doc,edge);el.querySelectorAll('path').forEach(p=>p.setAttribute('d',g.d));const label=el.querySelector('text');label.setAttribute('x',g.labelX);label.setAttribute('y',g.labelY);label.textContent=edge.label;}
  }
  function paintPositions(){for(const node of doc.nodes){const el=nodeElements.get(node.id);if(!el)continue;el.style.left=node.x+'px';el.style.top=node.y+'px';el.style.width=node.width+'px';el.style.height=node.height+'px';}paintEdges();paintMap(true);}
  function renderScene(){
   const titleInput=dialog.q('[data-diagram-title]');if(document.activeElement!==titleInput)titleInput.value=doc.title;
   const visible=D.visible(doc);nodeElements.clear();edgeElements.clear();
-  wires.innerHTML='<defs><marker id="'+marker+'" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M1 1L7 4L1 7" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>'+visible.edges.map(edge=>{const g=D.geometry(doc,edge);return '<g class="diagram-edge" data-edge-id="'+E(edge.id)+'"><path class="diagram-edge-hit" d="'+g.d+'"/><path class="diagram-edge-line '+edge.kind+'" d="'+g.d+'"'+(['flow','condition','loop'].includes(edge.kind)?' marker-end="url(#'+marker+')"':'')+'/><text class="diagram-edge-label" x="'+g.labelX+'" y="'+g.labelY+'" text-anchor="middle">'+E(edge.label)+'</text></g>';}).join('')+'<path class="diagram-connection-preview" hidden/>';
+  wires.innerHTML='<defs><marker id="'+marker+'" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M1 1L7 4L1 7" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>'+visible.edges.map(edge=>{const g=D.geometry(doc,edge),style=D.lineStyle(edge);return '<g class="diagram-edge" data-edge-id="'+E(edge.id)+'"><path class="diagram-edge-hit" d="'+g.d+'"/><path class="diagram-edge-line" d="'+g.d+'"'+(style.pattern==='dash'?' stroke-dasharray="7 5"':'')+(style.arrow!=='none'?' marker-end="url(#'+marker+')"':'')+(style.arrow==='both'?' marker-start="url(#'+marker+')"':'')+'/><text class="diagram-edge-label" x="'+g.labelX+'" y="'+g.labelY+'" text-anchor="middle">'+E(edge.label)+'</text></g>';}).join('')+'<g class="diagram-summary-wires">'+D.summaryBraces(doc,visible).map(brace=>'<path class="diagram-summary-wire" d="'+brace.d+'"/>').join('')+'</g><path class="diagram-connection-preview" hidden/>';
   nodeLayer.innerHTML=visible.nodes.map(node=>{
    const color=D.palette[node.color],shape=node.shape==='diamond'?'<polygon points="50,0 100,50 50,100 0,50"/>':node.shape==='ellipse'?'<ellipse cx="50" cy="50" rx="49" ry="49"/>':'<rect x="1" y="1" width="98" height="98" rx="'+(node.shape==='rounded'?10:1)+'"/>';
    const children=doc.edges.filter(e=>e.kind==='branch'&&e.from===node.id).length,task=tasks.resolve(node);
-   return '<div class="diagram-node shape-'+node.shape+' kind-'+node.kind+'" role="group" aria-label="'+E(task?.title||node.text||'空白节点')+'" data-node-id="'+E(node.id)+'" style="left:'+node.x+'px;top:'+node.y+'px;width:'+node.width+'px;height:'+node.height+'px;--node-fill:'+color.fill+';--node-stroke:'+color.stroke+';--node-text:'+color.text+'"><svg class="diagram-node-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+shape+'</svg>'+(node.kind!=='task'?'<span class="diagram-node-kind" title="'+D.NODE_LABELS[node.kind]+'">'+icon(nodeIcons[node.kind],14)+'</span>':'')+'<span class="diagram-node-label">'+E(task?.title||node.text||'双击编辑')+'</span>'+((node.people?.length||node.when)?'<span class="diagram-node-marks">'+(node.people?.length?'<span>'+E(node.people.join('、'))+'</span>':'')+(node.when?'<time>'+E(node.when.replace('T',' '))+'</time>':'')+'</span>':'')+(task?'<button type="button" class="diagram-task-status" data-task-toggle="'+E(node.id)+'" data-diagram-ui></button>':'')+['left','right','top','bottom'].map(port=>'<button class="diagram-port port-'+port+'" data-port="'+port+'" tabindex="-1" aria-label="从此节点连接"><i></i></button>').join('')+(children?'<button class="diagram-collapse" data-collapse="'+E(node.id)+'" tabindex="-1" aria-label="'+(node.collapsed?'展开':'折叠')+'分支">'+(node.collapsed?'+'+D.descendants(doc,node.id).size:'−')+'</button>':'')+'<button class="diagram-resize" tabindex="-1" aria-label="调整节点大小"></button></div>';
+   return '<div class="diagram-node shape-'+node.shape+' kind-'+node.kind+(doc.summaries?.[node.id]?' is-summary':'')+'" role="group" aria-label="'+E(task?.title||node.text||'空白节点')+'" data-node-id="'+E(node.id)+'" style="left:'+node.x+'px;top:'+node.y+'px;width:'+node.width+'px;height:'+node.height+'px;--node-fill:'+color.fill+';--node-stroke:'+color.stroke+';--node-text:'+color.text+'"><svg class="diagram-node-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">'+shape+'</svg>'+(node.kind!=='task'?'<span class="diagram-node-kind" title="'+D.NODE_LABELS[node.kind]+'">'+icon(nodeIcons[node.kind],14)+'</span>':'')+'<span class="diagram-node-label">'+E(task?.title||node.text||'双击编辑')+'</span>'+((node.people?.length||node.when||node.whenText)?'<span class="diagram-node-marks">'+(node.people?.length?'<span>'+E(node.people.join('、'))+'</span>':'')+(node.when||node.whenText?'<time>'+E(node.when?.replace('T',' ')||node.whenText)+'</time>':'')+'</span>':'')+(task?'<button type="button" class="diagram-task-status" data-task-toggle="'+E(node.id)+'" data-diagram-ui></button>':'')+['left','right','top','bottom'].map(port=>'<button class="diagram-port port-'+port+'" data-port="'+port+'" tabindex="-1" aria-label="从此节点连接"><i></i></button>').join('')+(children?'<button class="diagram-collapse" data-collapse="'+E(node.id)+'" tabindex="-1" aria-label="'+(node.collapsed?'展开':'折叠')+'分支">'+(node.collapsed?'+'+D.descendants(doc,node.id).size:'−')+'</button>':'')+'<button class="diagram-resize" tabindex="-1" aria-label="调整节点大小"></button></div>';
   }).join('');
   nodeLayer.querySelectorAll('[data-node-id]').forEach(el=>nodeElements.set(el.dataset.nodeId,el));wires.querySelectorAll('[data-edge-id]').forEach(el=>edgeElements.set(el.dataset.edgeId,el));
   dialog.q('[data-diagram-empty]').hidden=doc.nodes.length>0;dialog.q('[data-diagram-count]').textContent=doc.nodes.length+' 个节点';paintMap(true);paintView();paintSelection();refreshTasks();
@@ -170,13 +226,25 @@ L.openDiagram=function(id,options={}){
   nodeElements.forEach((el,id)=>{el.classList.toggle('selected',selection.has(id));el.classList.toggle('connection-source',linkStart?.id===id);el.setAttribute('aria-pressed',String(selection.has(id)));});edgeElements.forEach((el,id)=>el.classList.toggle('selected',id===selectedEdge));
   dialog.q('[data-diagram-action="undo"]').disabled=!undo.length;dialog.q('[data-diagram-action="redo"]').disabled=!redo.length;
   dialog.q('[data-diagram-action="child"]').disabled=locked||selection.size!==1;dialog.q('[data-diagram-action="sibling"]').disabled=locked||selection.size!==1;
-  const node=currentNode(),edge=currentEdge(),props=dialog.q('[data-diagram-properties]');
-  if(selection.size>1){props.innerHTML='<span class="diagram-selection-count">已选 '+selection.size+' 个节点</span>'+button('delete','删除','trash');}
+  dialog.q('[data-diagram-action="multi-select"]').setAttribute('aria-pressed',String(multiSelect));
+  const node=currentNode(),edge=currentEdge(),props=dialog.q('[data-diagram-properties]'),handles=world.querySelector('.diagram-edge-handles');
+  handles.hidden=locked||!edge||!edgeElements.has(edge.id);
+  if(!handles.hidden){
+   const {start,end}=D.geometry(doc,edge);
+   for(const [handle,position] of [[handles.children[0],start],[handles.children[1],end]]){
+    handle.style.left=position.x+'px';handle.style.top=position.y+'px';
+   }
+  }
+  const rootNode=taskEditor&&doc.nodes[0]===node;
+  if(selection.size>1){props.innerHTML='<span class="diagram-selection-count">已选 '+selection.size+' 个节点</span>'+button('summarize','归纳','arrange')+button('delete','删除','trash');}
   else if(node){
    const task=tasks.resolve(node);
-   props.innerHTML=button('edit','编辑','edit')+button('people','相关方','tag')+button('when','时间点','calendar')+'<select data-diagram-node-kind aria-label="节点类型">'+D.NODE_KINDS.map(kind=>'<option value="'+kind+'" '+(node.kind===kind?'selected':'')+'>'+D.NODE_LABELS[kind]+'</option>').join('')+'</select>'+(task?'<select data-diagram-task-status aria-label="任务状态" '+(task.missing?'disabled':'')+'>'+L.C.STATUS.map(status=>'<option value="'+E(status)+'" '+(task.status===status?'selected':'')+'>'+E(L.statusLabel(status))+'</option>').join('')+'</select>'+button('task-detail','打开任务','external',task.missing?'disabled':'')+button('unlink-task','解除任务引用','unlink'):button('make-task',taskCanvas?'创建为子待办':'创建为任务','check',creatingTasks.has(node.id)?'disabled':''))+button('link-task',task?'重新关联任务':'关联已有任务','link')+'<select data-diagram-shape aria-label="节点形状">'+[['rounded','圆角'],['rect','矩形'],['diamond','菱形'],['ellipse','椭圆']].map(([value,label])=>'<option value="'+value+'" '+(node.shape===value?'selected':'')+'>'+label+'</option>').join('')+'</select><div class="diagram-colors" aria-label="节点颜色">'+[['gray','墨灰'],['blue','蓝色'],['purple','紫色'],['orange','橙色'],['green','绿色']].map(([color,label])=>'<button data-diagram-color="'+color+'" aria-label="'+label+'" title="'+label+'" aria-pressed="'+(node.color===color)+'" style="--swatch:'+D.palette[color].stroke+'"></button>').join('')+'</div>'+button('collapse',node.collapsed?'展开':'折叠',node.collapsed?'plus':'minus')+button('delete','移除节点','trash');
+   props.innerHTML=rootNode?button('edit','编辑标题','edit')+button('connect-next','接下去','connect')+button('people','相关方','tag')+button('when','时间点','calendar'):button('edit','编辑','edit')+button('connect-next','接下去','connect')+button('people','相关方','tag')+button('when','时间点','calendar')+'<select data-diagram-node-kind aria-label="节点类型">'+D.NODE_KINDS.map(kind=>'<option value="'+kind+'" '+(node.kind===kind?'selected':'')+'>'+D.NODE_LABELS[kind]+'</option>').join('')+'</select>'+(task?(taskEditor?'':'<select data-diagram-task-status aria-label="任务状态" '+(task.missing?'disabled':'')+'>'+L.C.STATUS.map(status=>'<option value="'+E(status)+'" '+(task.status===status?'selected':'')+'>'+E(L.statusLabel(status))+'</option>').join('')+'</select>')+button('task-detail','打开任务','external',task.missing?'disabled':'')+button('unlink-task','解除任务引用','unlink'):taskEditor?'':button('make-task',taskCanvas?'创建为子待办':'创建为任务','check',creatingTasks.has(node.id)?'disabled':''))+button('link-task',task?'重新关联任务':'关联已有任务','link')+'<select data-diagram-shape aria-label="节点形状">'+[['rounded','圆角'],['rect','矩形'],['diamond','菱形'],['ellipse','椭圆']].map(([value,label])=>'<option value="'+value+'" '+(node.shape===value?'selected':'')+'>'+label+'</option>').join('')+'</select><div class="diagram-colors" aria-label="节点颜色">'+[['gray','墨灰'],['blue','蓝色'],['purple','紫色'],['orange','橙色'],['green','绿色']].map(([color,label])=>'<button data-diagram-color="'+color+'" aria-label="'+label+'" title="'+label+'" aria-pressed="'+(node.color===color)+'" style="--swatch:'+D.palette[color].stroke+'"></button>').join('')+'</div>'+button('collapse',node.collapsed?'展开':'折叠',node.collapsed?'plus':'minus')+button('delete','移除节点','trash');
   }
-  else if(edge){props.innerHTML='<select data-diagram-edge-kind aria-label="连线类型">'+D.EDGE_KINDS.map(kind=>'<option value="'+kind+'" '+(edge.kind===kind?'selected':'')+'>'+D.EDGE_LABELS[kind]+'</option>').join('')+'</select><label class="diagram-edge-input">连线文字<input data-diagram-edge-label aria-label="连线文字" maxlength="200" placeholder="例如：是 / 否" value="'+E(edge.label)+'"></label>'+button('delete','删除','trash');}
+  else if(edge){
+   const styles=D.lineStyle(edge),aria={route:'走线',pattern:'线型',arrow:'箭头'};
+   props.innerHTML=Object.entries(D.LINE_OPTIONS).map(([key,options])=>'<select data-diagram-edge-style="'+key+'" aria-label="'+aria[key]+'">'+Object.entries(options).map(([value,label])=>'<option value="'+value+'" '+(styles[key]===value?'selected':'')+'>'+label+'</option>').join('')+'</select>').join('')+'<label class="diagram-edge-input">连线文字<input data-diagram-edge-label aria-label="连线文字" maxlength="200" placeholder="例如：通过" value="'+E(edge.label)+'"></label>'+button('insert-on-edge','插入节点','plus')+button('delete','删除','trash');
+  }
   else props.innerHTML='';
   props.hidden=!selection.size&&!selectedEdge;stage.classList.toggle('connecting',tool==='connect');
   dialog.qa('[data-diagram-tool]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.diagramTool===tool)));
@@ -220,7 +288,7 @@ L.openDiagram=function(id,options={}){
   L.dialog({title:people?'相关方':'时间点',body:people?
    '<div class="choice-grid">'+known.map(name=>'<button type="button" data-mark-person="'+E(name)+'" aria-pressed="'+chosen.has(name)+'" class="'+(chosen.has(name)?'on':'')+'">'+E(name)+'</button>').join('')+'</div><label class="form-label">添加相关方<input class="input" data-mark-names maxlength="600" placeholder="多人用逗号隔开"></label>':
    '<div class="row"><button class="button" data-mark-day="0">今天</button><button class="button" data-mark-day="1">明天</button><button class="button" data-mark-clear>清除</button></div><div class="form-two"><label class="form-label">日期<input type="date" class="input" data-mark-date value="'+E(node.when?.slice(0,10)||'')+'"></label><label class="form-label">时间（选填）<input type="time" class="input" data-mark-time value="'+E(node.when?.slice(11)||'')+'"></label></div>',
-   footer:(people?'':'<button class="button" data-mark-schedule>'+(node.kind==='task'?'安排到日历':taskCanvas?'创建子待办并安排':'创建待办并安排')+'</button>')+'<button class="button primary" data-mark-save>保存</button>',onMount:sheet=>{
+   footer:(people?'':'<button class="button" data-mark-schedule>'+(node.kind==='task'||taskEditor?'安排到日历':taskCanvas?'创建子待办并安排':'创建待办并安排')+'</button>')+'<button class="button primary" data-mark-save>保存</button>',onMount:sheet=>{
    sheet.element.addEventListener('click',e=>{
     const person=e.target.closest('[data-mark-person]'),day=e.target.closest('[data-mark-day]');
     if(person){
@@ -235,17 +303,18 @@ L.openDiagram=function(id,options={}){
     if(names.length>12||names.some(name=>name.length>50)){sheet.error('最多 12 位相关方，每个名称最多 50 字');return;}
     const date=people?'':sheet.q('[data-mark-date]').value,time=people?'':sheet.q('[data-mark-time]').value;
     if((date&&!C.validDate(date))||(time&&!date)){sheet.error('请选择有效日期');return;}
+    if(schedule&&taskEditor&&(!date||date<C.localDay())){sheet.error('请选择今天或之后的分配日期');return;}
     if(schedule&&node.kind!=='task'&&!node.text.trim()){sheet.error('请先给节点起个名字');return;}
     perform(()=>{
      if(people){if(names.length)node.people=names;else delete node.people;}
-     else if(date)node.when=date+(time?'T'+time:'');else delete node.when;
+     else{delete node.whenText;if(date)node.when=date+(time?'T'+time:'');else delete node.when;}
      if(node.people?.length||node.when)node.height=Math.max(node.height,node.kind==='task'?134:node.shape==='diamond'?128:100);
     });
     await sheet.close();
     if(schedule){
-     if(taskCanvas&&!recordId)await saveNow();
-     const id=node.taskId||await makeTask(node);
-     if(id)L.openPlan(id,{date,time});
+     if(taskCanvas&&!recordId){await saveNow();if(!recordId)return;}
+     const id=node.taskId||(taskEditor&&node===doc.nodes[0]?recordId:await makeTask(node));
+     if(id){if(taskEditor){if(await L.assignTaskDay(id,date,{replaceLegacy:true}))L.toast('已安排到 '+date);}else L.openPlan(id,{date,time});}
     }
    };
    sheet.on('[data-mark-save]','click',e=>L.run(()=>submit(),e.currentTarget));
@@ -253,8 +322,8 @@ L.openDiagram=function(id,options={}){
   }});
  }
  async function makeTask(node=currentNode()){
-  if(!node||creatingTasks.has(node.id)||locked)return;if(taskCanvas&&!recordId)await saveNow();finishEdit();creatingTasks.add(node.id);paintSelection();
-  try{const task=await tasks.createFromNode(node,taskCanvas?recordId:undefined);if(disposed)return;const target=doc.nodes.find(n=>n.id===node.id);if(target)perform(()=>{tasks.link(target,task.id);target.shape='rounded';target.width=Math.max(224,target.width);target.height=Math.max(96,target.height);});L.toast('已添加到任务库');return L.C.id(task);}
+  if(!node||creatingTasks.has(node.id)||locked)return;if(taskCanvas&&!recordId){await saveNow();if(!recordId)return;}finishEdit();creatingTasks.add(node.id);paintSelection();
+  try{const task=await tasks.createFromNode(node,taskCanvas&&!taskEditor?recordId:undefined);if(!task||disposed)return;const target=doc.nodes.find(n=>n.id===node.id);if(target)perform(()=>{tasks.link(target,task.id);target.shape='rounded';target.width=Math.max(224,target.width);target.height=Math.max(96,target.height);});L.toast('已添加到任务库');return L.C.id(task);}
   catch(error){L.handleError(error);}finally{creatingTasks.delete(node.id);if(!disposed)paintSelection();}
  }
  function newTask(position){
@@ -262,7 +331,7 @@ L.openDiagram=function(id,options={}){
   L.dialog({title:'新建任务',body:'<label class="form-label">任务内容<textarea class="input diagram-new-task-input" data-new-diagram-task rows="5" maxlength="2000" placeholder="写下要做的事…" autofocus></textarea></label>',footer:'<button type="button" class="button primary" data-new-diagram-task-save>添加到画布</button>',onClose:()=>!saving,onMount:p=>{
    p.q('[data-new-diagram-task]').focus({preventScroll:true});
    p.on('[data-new-diagram-task-save]','click',async e=>{if(saving)return;pending.text=p.q('[data-new-diagram-task]').value;if(!pending.text.trim()){p.q('[data-new-diagram-task]').focus();return;}saving=true;e.currentTarget.disabled=true;p.q('[data-new-diagram-task]').readOnly=true;
-    try{const task=await tasks.createFromNode(pending);await p.close(true);if(!disposed)putTask(task.id,position);}
+    try{const task=await tasks.createFromNode(pending);if(!task)return;await p.close(true);if(!disposed)putTask(task.id,position);}
     catch(error){p.error(error);}finally{saving=false;if(p.element.isConnected){p.q('[data-new-diagram-task-save]').disabled=false;p.q('[data-new-diagram-task]').readOnly=false;}}
    });
    p.q('[data-new-diagram-task]').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();p.q('[data-new-diagram-task-save]').click();}});
@@ -270,7 +339,13 @@ L.openDiagram=function(id,options={}){
  }
  async function openTaskDetail(){
   const node=currentNode(),task=node&&tasks.resolve(node);if(!task||task.missing)return;
-  try{finishEdit();await saveNow();await dialog.close();if(dialog.element.isConnected)return;await L.openTask(task.id,{details:true});
+  try{finishEdit();
+   if(L.dayPlanningEnabled?.()){
+    if(recordId===task.id)return;
+    if(recordId)await saveNow();
+    return L.openTaskEditor({id:task.id});
+   }
+   await saveNow();await dialog.close();if(dialog.element.isConnected)return;await L.openTask(task.id,{details:true});
    const detail=L.detail;if(!detail||L.UI.detailId!==task.id)return;detail.element.querySelector('.diagram-return')?.remove();const back=document.createElement('button');back.type='button';back.className='text-button diagram-return';back.innerHTML=icon('layers',16)+'返回画布';
    back.onclick=async()=>{if(await L.closeDetail())L.openDiagram(taskCanvas?null:recordId,{selectionId:node.id,...(taskCanvas?{taskId:recordId}:{})});};detail.element.querySelector('.detail-top').append(back);
   }catch(error){L.handleError(error);}
@@ -283,7 +358,9 @@ L.openDiagram=function(id,options={}){
   if(locked)return;finishEdit();const node=doc.nodes.find(n=>n.id===id);if(!node)return;selection=new Set([id]);selectedEdge='';paintSelection();if(node.kind==='task'){openTaskDetail();return;}editing={id,before:copy(doc)};
   editorLayer.innerHTML='<textarea class="diagram-text-editor" maxlength="2000" aria-label="节点文字" spellcheck="false"></textarea>';const input=editorLayer.firstElementChild;
   Object.assign(input.style,{left:node.x+'px',top:node.y+'px',width:node.width+'px',height:node.height+'px'});input.value=node.text;input.focus({preventScroll:true});input.select();
-  input.addEventListener('input',()=>{if(!editing)return;node.text=input.value;const lineCount=input.value.split('\n').reduce((count,line)=>count+Math.max(1,Math.ceil([...line].reduce((n,c)=>n+(/[^\x00-\xff]/.test(c)?1:.55),0)/Math.max(4,(node.width-36)/16))),0);node.height=Math.max(node.kind==='group'?160:node.shape==='diamond'?100:64,Math.min(1200,lineCount*23+28));input.style.height=node.height+'px';nodeElements.get(id).querySelector('.diagram-node-label').textContent=node.text;paintPositions();syncContent();});
+  input.addEventListener('input',()=>{if(!editing)return;node.text=taskEditor&&node===doc.nodes[0]?P.titleOf(input.value,'未命名任务'):input.value;
+   if(taskEditor&&node===doc.nodes[0]){doc.title=node.text;dialog.q('[data-diagram-title]').value=doc.title;}
+   const lineCount=input.value.split('\n').reduce((count,line)=>count+Math.max(1,Math.ceil([...line].reduce((n,c)=>n+(/[^\x00-\xff]/.test(c)?1:.55),0)/Math.max(4,(node.width-36)/16))),0);node.height=Math.max(node.kind==='group'?160:node.shape==='diamond'?100:64,Math.min(1200,lineCount*23+28));input.style.height=node.height+'px';nodeElements.get(id).querySelector('.diagram-node-label').textContent=node.text;paintPositions();syncContent();});
   input.addEventListener('blur',()=>finishEdit());
  }
  function add(kind,position,nodeKind='topic'){
@@ -292,8 +369,25 @@ L.openDiagram=function(id,options={}){
  function setTool(next){finishEdit();tool=next;linkStart=next==='connect'&&selection.size===1?{id:currentNode().id,port:'auto'}:null;paintSelection();stage.focus({preventScroll:true});}
  function connectTo(id,port='auto'){
   if(!linkStart){linkStart={id,port};selection=new Set([id]);paintSelection();return;}
-  if(linkStart.id===id&&edgeKind!=='loop')return;
-  const source=linkStart;perform(()=>{const edge=D.connect(doc,source.id,id,{kind:edgeKind,fromPort:source.port,toPort:port,label:edgeKind==='condition'?'条件':''});selectedEdge=edge.id;selection.clear();});linkStart=null;tool='select';paintSelection();
+  const source=linkStart;
+  perform(()=>{
+   const edge=D.edgeBetween(doc,source.id,id)||D.connect(doc,source.id,id,{
+    kind:source.id===id?'loop':source.remark?'relation':'flow',fromPort:source.port,toPort:port,pattern:source.remark?'dash':undefined
+   });
+   selectedEdge=edge.id;selection.clear();
+  });
+  linkStart=null;tool='select';paintSelection();
+ }
+ function insertOnEdge(id){
+  const path=edgeElements.get(id)?.querySelector('.diagram-edge-hit');
+  if(!path)return;
+  const position=path.getPointAtLength(path.getTotalLength()/2);
+  let node;
+  perform(()=>{
+   node=D.insertOnEdge(doc,doc.edges.find(edge=>edge.id===id),position);
+   selection=new Set([node.id]);selectedEdge='';linkStart=null;tool='select';multiSelect=false;
+  });
+  if(node)beginEdit(node.id);
  }
  function exportFile(kind){
   finishEdit();const name=(doc.title||'OneDay-图示').replace(/[\\/:*?"<>|]/g,'_').slice(0,100);
@@ -310,6 +404,15 @@ L.openDiagram=function(id,options={}){
   if(action==='add'){const r=stage.getBoundingClientRect();add('node',point(r.left+r.width/2,r.top+r.height/2));}
   else if(action.startsWith('node-')){const kind=action.slice(5),r=stage.getBoundingClientRect(),position=point(r.left+r.width/2-90,r.top+(r.height-120)/2-32);if(kind==='task')newTask(position);else add('node',position,kind);}
   else if(action==='tasks')toggleTaskPanel();
+  else if(action==='multi-select'){setTool('select');multiSelect=!multiSelect;paintSelection();}
+  else if(action==='summarize'){perform(()=>{const node=D.addSummary(doc,[...selection]);selection=new Set([node.id]);multiSelect=false;});}
+  else if(action==='insert-on-edge')insertOnEdge(selectedEdge);
+  else if(action==='connect-next'){
+   const node=currentNode(),r=stage.getBoundingClientRect(),zoom=doc.view.zoom;
+   const x=(node.x+node.width+80)*zoom+doc.view.x,y=(node.y+node.height/2)*zoom+doc.view.y;
+   if(x<r.width-40)showDrop({id:node.id,port:'right'},r.left+x,r.top+Math.max(25,Math.min(r.height-80,y)));
+   else showDrop({id:node.id,port:'bottom'},r.left+Math.max(25,Math.min(r.width-40,(node.x+node.width/2)*zoom+doc.view.x)),r.top+Math.max(30,Math.min(r.height-75,(node.y+node.height+65)*zoom+doc.view.y)));
+  }
   else if(action==='close-tasks'){if(pendingDrop)dismissDrop();toggleTaskPanel(false);}
   else if(action==='link-task')toggleTaskPanel(true,currentNode()?.id||'');
   else if(action==='unlink-task')perform(()=>tasks.unlink(currentNode()));
@@ -318,20 +421,24 @@ L.openDiagram=function(id,options={}){
   else if(action==='child'||action==='sibling')add(action);
   else if(action==='edit')beginEdit(currentNode()?.id);
   else if(action==='undo'||action==='redo')history(action==='undo');
-  else if(action==='delete')perform(()=>{if(selectedEdge){doc.edges=doc.edges.filter(e=>e.id!==selectedEdge);selectedEdge='';}else{D.removeNodes(doc,[...selection]);selection.clear();}});
+  else if(action==='delete')perform(()=>{if(selectedEdge){doc.edges=doc.edges.filter(e=>e.id!==selectedEdge);selectedEdge='';}else{D.removeNodes(doc,[...selection].filter(id=>!taskEditor||id!==doc.nodes[0].id));selection=new Set([...selection].filter(id=>taskEditor&&id===doc.nodes[0].id));}});
   else if(action==='collapse')perform(()=>{const node=currentNode();if(node)node.collapsed=!node.collapsed;});
   else if(action==='layout'||action==='layout-mindmap'||action==='layout-flowchart'){
    perform(()=>{
     if(action!=='layout')doc.kind=action.slice(7);
-    if(action==='layout'&&doc.edges.some(edge=>['flow','condition'].includes(edge.kind))){
-     D.layout({...doc,kind:'flowchart',edges:doc.edges.filter(edge=>['branch','flow','condition'].includes(edge.kind))});
-    }else D.layout(doc);
+    const kind=action==='layout'&&doc.edges.some(edge=>['flow','condition'].includes(edge.kind))?'flowchart':doc.kind;
+    D.layout(kind===doc.kind?doc:{...doc,kind},{reroute:true});
     fit();
    });
   }
   else if(action==='fit'){finishEdit();fit();syncContent();}
   else if(action==='zoom-in'||action==='zoom-out'){const r=stage.getBoundingClientRect();zoomAt(doc.view.zoom*(action==='zoom-in'?1.2:1/1.2),r.left+r.width/2,r.top+r.height/2);syncContent();}
-  else if(action==='save'){finishEdit();saveNow().catch(error=>L.toast(error.message,null,true));}
+  else if(action==='save'){
+   L.run(async()=>{
+    finishEdit();const creating=taskEditor&&!recordId;
+    await saveNow();if(creating&&recordId){L.toast(assignDate?'已加入 '+assignDate:'已存入待分配');await dialog.close();}
+   },dialog.q('[data-diagram-save-state]'));
+  }
   else if(['svg','png','json'].includes(action))exportFile(action);
   else if(action==='map'){
    const map=dialog.q('[data-canvas-map]');map.hidden=!map.hidden;
@@ -339,11 +446,11 @@ L.openDiagram=function(id,options={}){
   }
   else if(action==='owner-task')L.run(async()=>{finishEdit();await saveNow();if(recordId){await dialog.close();if(!dialog.element.isConnected)await L.openTask(recordId,{details:true});}});
   else if(action==='people'||action==='when')editMarks(currentNode(),action);
-  else if(action==='help')L.dialog({title:'画布操作',body:'<dl class="diagram-help"><dt>任务面板</dt><dd>点击或拖入已有任务；同一任务可引用多次。手机也可以拖动右侧手柄。</dd><dt>任务节点</dt><dd>点状态完成或重开，选中后可切换全部状态。双击进入原任务详情。</dd><dt>移除节点</dt><dd>只移除画布节点，原任务保留；解除引用会保留为笔记节点。</dd><dt>拖动节点</dt><dd>移动节点与它的分支；Alt 只移动当前节点</dd><dt>拖动空白 / 空格拖动</dt><dd>移动画布；双指可缩放和平移</dd><dt>Tab / Enter</dt><dd>选中节点时添加分支 / 同级</dd><dt>双击 / F2</dt><dd>编辑文字；Shift + Enter 换行</dd><dt>连接点 / 连线工具</dt><dd>选择分支、流程、条件、关联或回路，再连接节点。拖线到空白处可选元素并继续连接；也可点连接柄，再点空白。回路可连回自身。</dd><dt>相关方 / 时间点</dt><dd>选中节点后快速标注。要放进日历时，在时间点面板选择安排。</dd><dt>自动布局 / 缩略图</dt><dd>一键整理节点，也可撤销。在缩略图上点按跳转或拖动视口框。</dd><dt>Ctrl / ⌘ Z</dt><dd>撤销画布操作；加 Shift 重做。任务状态独立保存。</dd><dt>Esc / Home</dt><dd>取消编辑、连线或选择 / 回到中心节点</dd></dl>'});
+  else if(action==='help')L.dialog({title:'画布操作',body:'<dl class="diagram-help"><dt>任务面板</dt><dd>点击或拖入已有任务；同一任务可引用多次。手机也可以拖动右侧手柄。</dd><dt>任务节点</dt><dd>点状态完成或重开，双击打开原任务。</dd><dt>移除节点</dt><dd>只移除画布节点，原任务保留；解除引用会保留为笔记节点。</dd><dt>拖动节点</dt><dd>移动节点与它的分支；Alt 只移动当前节点</dd><dt>拖动空白 / 空格拖动</dt><dd>移动画布；双指可缩放和平移</dd><dt>Tab / Enter</dt><dd>选中节点时添加分支 / 同级</dd><dt>双击 / F2</dt><dd>编辑文字；Shift + Enter 换行</dd><dt>连接点 / 连线工具</dt><dd>拖线到空白处可选元素并继续连接，也可点连接柄再点空白。按住 Ctrl 拖线可创建备注虚线。双击连线或选中后点「插入节点」，删除插入的节点可接回原线。选中连线也可设置样式或拖动两端改接。</dd><dt>相关方 / 时间点</dt><dd>选中节点后快速标注。要放进日历时，在时间点面板选择安排。</dd><dt>自动布局 / 缩略图</dt><dd>一键整理节点，也可撤销。在缩略图上点按跳转或拖动视口框。</dd><dt>Ctrl / ⌘ Z</dt><dd>撤销画布操作；加 Shift 重做。任务状态独立保存。</dd><dt>Esc / Home</dt><dd>取消编辑、连线或选择 / 回到中心节点</dd></dl>'});
  }
  function showDrop(source,x,y){
   const rect=stage.getBoundingClientRect(),menu=dialog.q('[data-diagram-drop]');
-  pendingDrop={...source,pos:point(x,y),kind:edgeKind};
+  pendingDrop={...source,pos:point(x,y)};
   tool='select';linkStart=null;paintSelection();
   menu.style.left=Math.max(8,Math.min(rect.width-280,x-rect.left))+'px';
   menu.style.top=Math.max(8,Math.min(rect.height-204,y-rect.top+10))+'px';
@@ -358,13 +465,12 @@ L.openDiagram=function(id,options={}){
  }
  function chooseDrop(kind,taskId){
   if(kind==='task'&&!taskId){dialog.q('[data-diagram-drop]').hidden=true;toggleTaskPanel(true);return;}
-  const drop=pendingDrop,labels={topic:'新想法',note:'新步骤',decision:'新判断',end:'里程碑'};
+  const drop=pendingDrop,labels={topic:'新主题',note:'新步骤',decision:'新判断',end:'里程碑'};
   dismissDrop();
   perform(()=>{
    const source=doc.nodes.find(node=>node.id===drop.id);
-   const node=D.addNode(doc,{nodeKind:kind,taskId,text:taskId?tasks.resolve({kind:'task',taskId}).title:labels[kind],color:source.color,x:drop.pos.x,y:drop.pos.y});
-   node.x-=node.width/2;node.y-=node.height/2;source.collapsed=false;
-   D.connect(doc,source.id,node.id,{kind:drop.kind,fromPort:drop.port});
+   const node=D.connectAtDrop(doc,{...source,port:drop.port,edgeKind:drop.remark?'relation':'flow',pattern:drop.remark?'dash':undefined},drop.pos,{nodeKind:kind,taskId,text:taskId?tasks.resolve({kind:'task',taskId}).title:labels[kind],color:source.color});
+   source.collapsed=false;
    selection=new Set([node.id]);selectedEdge='';
    if(stage.clientWidth<700){
     const {zoom}=doc.view,w=stage.clientWidth,h=stage.clientHeight;
@@ -378,8 +484,30 @@ L.openDiagram=function(id,options={}){
  function endGesture(event,cancel=false){
   const g=gesture;if(!g)return;gesture=null;cancelAnimationFrame(frame);frame=null;
   if(g.type==='move'||g.type==='resize'){if(cancel){doc=g.before;renderScene();}else{remember(g.before);paintPositions();syncContent();paintSelection();}}
-  else if(g.type==='connect'){wires.querySelector('.diagram-connection-preview').setAttribute('hidden','');if(!cancel){const hit=document.elementFromPoint(event.clientX,event.clientY),target=hit?.closest('[data-node-id]');if(target&&stage.contains(target)&&(target.dataset.nodeId!==g.id||edgeKind==='loop'&&Math.hypot(event.clientX-g.x,event.clientY-g.y)>8)){linkStart={id:g.id,port:g.port};connectTo(target.dataset.nodeId,hit.closest('[data-port]')?.dataset.port||'auto');}else if(hit&&stage.contains(hit)&&!hit.closest('[data-diagram-ui]')&&Math.hypot(event.clientX-g.x,event.clientY-g.y)>8){showDrop(g,event.clientX,event.clientY);}
-   else if(Math.hypot(event.clientX-g.x,event.clientY-g.y)<=8){linkStart={id:g.id,port:g.port};tool='connect';paintSelection();}}}
+  else if(g.type==='reconnect'){
+   const hit=cancel?null:document.elementFromPoint(event.clientX,event.clientY),target=hit?.closest('[data-node-id]');
+   stage.classList.remove('reconnecting');g.target?.classList.remove('reconnect-target');
+   wires.querySelector('.diagram-connection-preview').setAttribute('hidden','');
+   if(g.moved&&target&&stage.contains(target)&&!hit.closest('[data-diagram-ui]')){
+    const edge=currentEdge(),id=target.dataset.nodeId,port=hit.closest('[data-port]')?.dataset.port;
+    if(edge&&(id!==edge[g.endpoint]||port))perform(()=>D.reconnect(doc,edge,g.endpoint,id,port||'auto',taskEditor?doc.nodes[0]?.id:undefined));
+   }
+  }
+  else if(g.type==='connect'){
+   wires.querySelector('.diagram-connection-preview').setAttribute('hidden','');
+   if(!cancel){
+    const hit=document.elementFromPoint(event.clientX,event.clientY),target=hit?.closest('[data-node-id]');
+    const moved=Math.hypot(event.clientX-g.x,event.clientY-g.y)>8;
+    const source={id:g.id,port:g.port,remark:moved&&(g.remark||event.ctrlKey)};
+    if(target&&stage.contains(target)&&(target.dataset.nodeId!==g.id||moved)){
+     linkStart=source;connectTo(target.dataset.nodeId,hit.closest('[data-port]')?.dataset.port||'auto');
+    }else if(moved&&hit&&stage.contains(hit)&&!hit.closest('[data-diagram-ui]')){
+     showDrop(source,event.clientX,event.clientY);
+    }else if(!moved){
+     linkStart=source;tool='connect';paintSelection();
+    }
+   }
+  }
   else if(g.type==='drop-tap'&&!cancel&&Math.hypot(event.clientX-g.x,event.clientY-g.y)<=8)showDrop({type:'connect',...g.source},event.clientX,event.clientY);
   else if(g.type==='pan'||g.type==='pinch'){if(cancel){doc.view=g.view;paintView();}else syncContent();}
  }
@@ -414,22 +542,29 @@ L.openDiagram=function(id,options={}){
   finishEdit();const nodeEl=event.target.closest('[data-node-id]'),edgeEl=event.target.closest('[data-edge-id]'),port=event.target.closest('[data-port]'),p=point(event.clientX,event.clientY);
   stage.focus({preventScroll:true});
   if(space||event.button===1){gesture={type:'pan',view:{...doc.view},client:{x:event.clientX,y:event.clientY}};}
+  else if(event.target.closest('[data-edge-endpoint]')){
+   const endpoint=event.target.closest('[data-edge-endpoint]').dataset.edgeEndpoint;
+   const {start,end}=D.geometry(doc,currentEdge());
+   gesture={type:'reconnect',endpoint,anchor:endpoint==='from'?end:start,x:event.clientX,y:event.clientY,moved:false,target:null};
+  }
   else if(nodeEl){
    const id=nodeEl.dataset.nodeId,node=doc.nodes.find(n=>n.id===id);
-   if(port&&tool==='connect'&&linkStart&&linkStart.id!==id){connectTo(id,port.dataset.port);event.preventDefault();return;}
-   if(port){gesture={type:'connect',id,port:port.dataset.port,x:event.clientX,y:event.clientY};linkStart=null;}
+   if(port&&tool==='connect'&&linkStart&&linkStart.id!==id){pointers.delete(event.pointerId);connectTo(id,port.dataset.port);event.preventDefault();return;}
+   if(port){gesture={type:'connect',id,port:port.dataset.port,x:event.clientX,y:event.clientY,remark:event.ctrlKey};linkStart=null;}
    else if(event.target.closest('.diagram-resize')){gesture={type:'resize',id,start:p,before:copy(doc),width:node.width,height:node.height};}
-   else if(tool==='connect'){connectTo(id);event.preventDefault();return;}
-   else{if(event.shiftKey){selection.has(id)?selection.delete(id):selection.add(id);selectedEdge='';paintSelection();event.preventDefault();return;}if(!selection.has(id))selection=new Set([id]);selectedEdge='';const ids=new Set(selection);if(!event.altKey)for(const selected of selection)for(const child of D.descendants(doc,selected))ids.add(child);gesture={type:'move',start:p,before:copy(doc),positions:doc.nodes.filter(n=>ids.has(n.id)).map(n=>({id:n.id,x:n.x,y:n.y}))};paintSelection();}
+   else if(tool==='connect'){pointers.delete(event.pointerId);connectTo(id);event.preventDefault();return;}
+   else{if(event.shiftKey||multiSelect){pointers.delete(event.pointerId);selection.has(id)?selection.delete(id):selection.add(id);selectedEdge='';paintSelection();event.preventDefault();return;}if(!selection.has(id))selection=new Set([id]);selectedEdge='';const ids=new Set(selection);if(!event.altKey)for(const selected of selection)for(const child of D.descendants(doc,selected))ids.add(child);gesture={type:'move',start:p,before:copy(doc),positions:doc.nodes.filter(n=>ids.has(n.id)).map(n=>({id:n.id,x:n.x,y:n.y}))};paintSelection();}
   }else if(tool==='connect'&&linkStart&&!edgeEl){gesture={type:'drop-tap',source:linkStart,x:event.clientX,y:event.clientY};}
-  else if(edgeEl){selectedEdge=edgeEl.dataset.edgeId;selection.clear();linkStart=null;paintSelection();event.preventDefault();return;}
+  else if(edgeEl){pointers.delete(event.pointerId);selectedEdge=edgeEl.dataset.edgeId;selection.clear();linkStart=null;paintSelection();event.preventDefault();return;}
   else{selection.clear();selectedEdge='';linkStart=null;paintSelection();gesture={type:'pan',view:{...doc.view},client:{x:event.clientX,y:event.clientY}};}
   stage.setPointerCapture(event.pointerId);event.preventDefault();
  }
  function drawConnection(source,end){
   const node=doc.nodes.find(n=>n.id===source.id);
-  const x=source.port==='left'?node.x:source.port==='right'?node.x+node.width:node.x+node.width/2;
-  const y=source.port==='top'?node.y:source.port==='bottom'?node.y+node.height:node.y+node.height/2;
+  const cx=node.x+node.width/2,cy=node.y+node.height/2,dx=end.x-cx,dy=end.y-cy;
+  const port=source.port==='auto'?(Math.abs(dx)>=Math.abs(dy)?(dx>=0?'right':'left'):(dy>=0?'bottom':'top')):source.port;
+  const x=port==='left'?node.x:port==='right'?node.x+node.width:cx;
+  const y=port==='top'?node.y:port==='bottom'?node.y+node.height:cy;
   const ghost=wires.querySelector('.diagram-connection-preview');
   ghost.removeAttribute('hidden');ghost.setAttribute('d','M'+x+' '+y+'L'+end.x+' '+end.y);
  }
@@ -442,6 +577,15 @@ L.openDiagram=function(id,options={}){
   if(g.type==='move'){for(const initial of g.positions){const node=doc.nodes.find(n=>n.id===initial.id);node.x=initial.x+p.x-g.start.x;node.y=initial.y+p.y-g.start.y;}}
   else if(g.type==='resize'){const node=doc.nodes.find(n=>n.id===g.id);node.width=Math.max(node.kind==='task'?180:100,Math.min(1000,g.width+p.x-g.start.x));node.height=Math.max(node.kind==='group'?160:node.kind==='task'?96:node.shape==='diamond'?80:44,Math.min(1200,g.height+p.y-g.start.y));}
   else if(g.type==='connect'){drawConnection(g,p);return;}
+  else if(g.type==='reconnect'){
+   if(!g.moved&&Math.hypot(event.clientX-g.x,event.clientY-g.y)<6)return;
+   g.moved=true;stage.classList.add('reconnecting');
+   const hit=document.elementFromPoint(event.clientX,event.clientY),target=hit?.closest('[data-node-id]');
+   if(g.target!==target){g.target?.classList.remove('reconnect-target');target?.classList.add('reconnect-target');g.target=target;}
+   const ghost=wires.querySelector('.diagram-connection-preview');
+   ghost.removeAttribute('hidden');ghost.setAttribute('d','M'+g.anchor.x+' '+g.anchor.y+'L'+p.x+' '+p.y);
+   return;
+  }
   if(!frame)frame=requestAnimationFrame(()=>{frame=null;paintPositions();});
  }
  function onKey(event){
@@ -474,23 +618,175 @@ L.openDiagram=function(id,options={}){
   else if(event.key==='+'||event.key==='='){event.preventDefault();event.stopPropagation();act('zoom-in');}
   else if(event.key==='-'){event.preventDefault();event.stopPropagation();act('zoom-out');}
  }
- function cleanup(){disposed=true;clearTimeout(timer);cancelAnimationFrame(frame);clearTaskDrag();resizeObserver?.disconnect();unregister?.();unsubscribe?.();session?.dispose();creation?.dispose();window.removeEventListener('blur',onWindowBlur);if(L.diagramController?.element===dialog.element)L.diagramController=null;}
+ function cleanup(){disposed=true;if(options.dayContext)setTimeout(()=>{if(!dialog.element.isConnected)options.dayContext.returnToDay();},0);clearTimeout(timer);cancelAnimationFrame(frame);clearTaskDrag();resizeObserver?.disconnect();unregister?.();unsubscribe?.();session?.dispose();creation?.dispose();window.removeEventListener('blur',onWindowBlur);if(L.diagramController?.element===dialog.element)L.diagramController=previousController?.element.isConnected?previousController:null;}
  function onWindowBlur(){if(gesture)endGesture({},true);clearTaskDrag();pointers.clear();space=false;stage.classList.remove('panning');}
- const toolbar='<div class="diagram-toolbar"><div class="diagram-tool-group"><button class="diagram-button" data-diagram-tool="select" aria-label="选择和移动" title="选择和移动" aria-pressed="true">'+icon('pointer')+'</button><button class="diagram-button" data-diagram-tool="connect" aria-label="连接两个节点" title="连接两个节点" aria-pressed="false">'+icon('connect')+'</button><select class="diagram-connection-kind" data-diagram-connection-kind aria-label="新连线类型">'+D.EDGE_KINDS.map(kind=>'<option value="'+kind+'" '+(kind===edgeKind?'selected':'')+'>'+D.EDGE_LABELS[kind]+'</option>').join('')+'</select></div><div class="diagram-tool-group"><details class="diagram-export diagram-node-menu"><summary aria-label="添加节点">'+icon('plus')+'<span>添加</span></summary><div class="diagram-export-menu">'+D.NODE_KINDS.map(kind=>button('node-'+kind,D.NODE_LABELS[kind],nodeIcons[kind])).join('')+'</div></details>'+button('child','分支','mind')+button('sibling','同级','subtask')+'</div><div class="diagram-tool-group">'+button('tasks','任务','check','aria-pressed="false"')+button('layout','自动布局','arrange')+button('map','缩略图','fit','aria-expanded="false"')+'</div><div class="diagram-tool-group">'+button('undo','撤销','undo')+button('redo','重做','redo')+'</div><div class="diagram-tool-group diagram-toolbar-end"><details class="diagram-export"><summary aria-label="整理布局">'+icon('arrange')+'</summary><div class="diagram-export-menu">'+button('layout-mindmap','横向展开','mind')+button('layout-flowchart','纵向排列','flow')+'</div></details><details class="diagram-export"><summary aria-label="导出图示">'+icon('download')+'<span>导出</span></summary><div class="diagram-export-menu">'+button('svg','SVG 矢量图','image')+button('png','PNG 图片','image')+button('json','可编辑 JSON','download')+'</div></details></div></div>';
+ function readDescription(){
+  if(locked)return;
+  const value=descriptionInput.value,source=value.trim()?value:'# ';
+  descriptionEditing=true;
+  try{
+   const result=P.read(source,doc,{findTask:name=>{
+    const matches=L.tasks().filter(task=>task['任务标题']===name);
+    return matches.length===1?L.C.id(matches[0]):null;
+   }});
+   doc=result.graph;prose=result.prose;descriptionError='';
+   selection=new Set([...selection].filter(id=>doc.nodes.some(node=>node.id===id)));
+   if(!doc.edges.some(edge=>edge.id===selectedEdge))selectedEdge='';
+   renderScene();
+   if(source==='# ')dialog.q('[data-diagram-title]').value='';
+  }catch(error){
+   doc.description=source;descriptionError=error.message;
+   const title=P.titleOf(source,'');
+   if(title){doc.title=title;doc.nodes[0].text=title;renderScene();}
+  }
+  syncContent();descriptionEditing=false;paintTaskPlanActions();
+ }
+ function paintTaskPlanActions(){
+  const status=dialog.q('[data-task-plan-status]'),error=dialog.q('[data-task-description-error]');
+  const task=L.find(recordId),today=L.C.localDay(),closed=task&&L.C.terminal(task['任务状态']),completed=closed?L.C.completedDay(task):'';
+  dialog.root.toggleAttribute('data-plan-new',!task);
+  const record=isNoteCreation(),label=record?'记录':'任务';
+  dialog.q('.task-plan-actions').hidden=record;
+  const title=dialog.q('[data-diagram-title]');
+  title.placeholder=label+'标题';title.setAttribute('aria-label',label+'标题');
+  descriptionInput.placeholder='第一行写'+label+'标题，其余可以自由写。';
+  dialog.q('.task-plan-paper-heading label').textContent=record?'记录内容':'任务描述';
+  const values={category,priority:task?(task['优先级']==='紧急'?'高':task['优先级']):priority,area:task?task['任务归属']:area,mode:task?L.C.taskDayMode(task):dayMode};
+  dialog.qa('[data-plan-choice]').forEach(button=>button.setAttribute('aria-pressed',String(values[button.dataset.planChoice]===button.dataset.choiceValue)));
+  const date=task?(L.taskAssignedDate?.(task)||L.C.assignedDay(task,today)):assignDate;
+  const dateLabel=closed?'已结束'+(completed?' · '+completed:''):date?'已分配 · '+date:'待分配';
+  if(status.textContent!==dateLabel)status.textContent=dateLabel;
+  const actions=dialog.q('[data-task-plan-controls]');
+  const markup=closed?(completed?'<button class="button" data-task-plan-action="completion-date">改完成日期</button>':'')+'<button class="button" data-task-plan-action="reopen">重新打开</button>':
+   '<button class="button" data-task-plan-action="unassigned">待分配</button><button class="button" data-task-plan-action="today">今天</button><button class="button" data-task-plan-action="date">选日期</button>'+
+   (task?((options.dayContext?.date||today)<=today&&!L.C.progressDays(task).includes(options.dayContext?.date||today)?'<button class="button" data-task-plan-action="worked">记录执行</button>':'')+'<button class="button" data-task-plan-action="done">结束任务</button>':'');
+  if(actions.dataset.markup!==markup){actions.innerHTML=markup;actions.dataset.markup=markup;}
+  const errorText=descriptionError?descriptionError+'。画布保留上次有效内容。':'';
+  if(error.textContent!==errorText)error.textContent=errorText;
+  error.hidden=!errorText;
+ }
+ async function taskPlanAction(action){
+  const C=L.C,today=C.localDay(),task=L.find(recordId);
+  const setDate=async date=>{
+   if(task){
+    const saved=await L.assignTaskDay(recordId,date,{replaceLegacy:true});
+    if(saved)paintTaskPlanActions();
+    return saved;
+   }
+   assignDate=date;syncContent(false);paintTaskPlanActions();return true;
+  };
+  if(action==='unassigned')return setDate('');
+  if(action==='today')return setDate(today);
+  if(action==='date'){
+   const date=(task?(L.taskAssignedDate?.(task)||L.C.assignedDay(task,today)):assignDate)||today;
+   L.dialog({title:'分配到具体日期',body:'<label class="form-label">分配日期<input class="input" type="date" min="'+today+'" value="'+E(date)+'" data-task-date></label>',footer:'<button class="button primary" data-save-task-date>分配</button>',onMount:d=>{
+    d.on('[data-save-task-date]','click',e=>L.run(async()=>{
+     const value=d.q('[data-task-date]').value;
+     if(!C.validDate(value)||value<C.localDay())return d.error('请选择今天或之后的日期');
+     if(await setDate(value))await d.close();
+    },e.currentTarget));
+   }});return;
+  }
+  if(action==='completion-date')return L.openCompletionDay(recordId);
+  if(action==='reopen')return L.changeStatus(recordId,C.STATUS[0]);
+  if(action==='worked'){
+   const when=options.dayContext?.date||today;
+   await L.markDayProgress(recordId,when);L.toast('已记录执行');return;
+  }
+  if(action==='done')await L.changeStatus(recordId,'完成',{completedDate:options.dayContext?.date<=today?options.dayContext.date:today});
+ }
+ const categoryTabs=['待办','灵感','记录','引用'];
+ const choiceTabs=(field,label,choices)=>'<div class="task-plan-choice"><span>'+label+'</span><div class="segmented" role="group" aria-label="'+label+'">'+choices.map(([value,text])=>'<button type="button" data-plan-choice="'+field+'" data-choice-value="'+value+'" aria-pressed="false">'+text+'</button>').join('')+'</div></div>';
+ const planStart=taskEditor?(options.allowCategory?'<div class="task-plan-category">'+choiceTabs('category','分类',categoryTabs.map(value=>[value,value]))+'</div>':'')+'<div class="task-plan-actions"><strong data-task-plan-status></strong><div data-task-plan-controls></div><div class="task-plan-fields">'+choiceTabs('priority','优先级',L.taskPriorities.map(value=>[value,value]))+(L.store.schemaHasTaskField('任务归属')?choiceTabs('area','归属',L.taskAreas.map(value=>[value,value])):'')+(L.store.schemaHasTaskField('任务分配方式')?choiceTabs('mode','任务属性',[['single','一次性'],['ongoing','持续多天']]):'')+'</div></div><nav class="task-plan-nav" aria-label="编辑方式"><button type="button" data-task-pane="description" aria-pressed="true">描述</button><button type="button" data-task-pane="canvas" aria-pressed="false">画布</button></nav><div class="task-plan-workbench"><section class="task-plan-paper" aria-label="任务描述"><div class="task-plan-paper-heading"><label for="taskPlanDescription">任务描述</label><details><summary>格式</summary><p>首行写标题。用「1. 步骤」或「- 判断：是否通过？」建图。缩进后可写「- 如果通过：提交」「- 相关方：小林」或「- 时间点：周四」。</p></details></div><textarea id="taskPlanDescription" data-task-description maxlength="240000" aria-describedby="taskPlanDescriptionError" placeholder="第一行写任务标题，其余可以自由写。"></textarea><p id="taskPlanDescriptionError" data-task-description-error role="status" hidden></p></section><section class="task-plan-canvas" aria-label="任务画布">':'';
+ const toolbar='<div class="diagram-toolbar"><div class="diagram-tool-group"><button class="diagram-button" data-diagram-tool="select" aria-label="选择和移动" title="选择和移动" aria-pressed="true">'+icon('pointer')+'</button>'+button('multi-select','多选','check','aria-pressed="false"')+'<button class="diagram-button" data-diagram-tool="connect" aria-label="连接两个节点" title="连接两个节点" aria-pressed="false">'+icon('connect')+'</button></div><div class="diagram-tool-group"><details class="diagram-export diagram-node-menu"><summary aria-label="添加节点">'+icon('plus')+'<span>添加</span></summary><div class="diagram-export-menu">'+D.NODE_KINDS.map(kind=>button('node-'+kind,D.NODE_LABELS[kind],nodeIcons[kind])).join('')+'</div></details>'+button('child','分支','mind')+button('sibling','同级','subtask')+'</div><div class="diagram-tool-group">'+button('tasks','任务','check','aria-pressed="false"')+button('layout','自动布局','arrange')+button('map','缩略图','fit','aria-expanded="false"')+'</div><div class="diagram-tool-group">'+button('undo','撤销','undo')+button('redo','重做','redo')+'</div><div class="diagram-tool-group diagram-toolbar-end"><details class="diagram-export"><summary aria-label="整理布局">'+icon('arrange')+'</summary><div class="diagram-export-menu">'+button('layout-mindmap','横向展开','mind')+button('layout-flowchart','纵向排列','flow')+'</div></details><details class="diagram-export"><summary aria-label="导出图示">'+icon('download')+'<span>导出</span></summary><div class="diagram-export-menu">'+button('svg','SVG 矢量图','image')+button('png','PNG 图片','image')+button('json','可编辑 JSON','download')+'</div></details></div></div>';
  const dropMenu='<div class="diagram-drop" data-diagram-drop data-diagram-ui hidden><strong>连接到</strong><div>'+[['note','步骤'],['topic','想法'],['decision','判断'],['end','里程碑'],['task','引用待办'],['cancel','取消']].map(([kind,label])=>'<button type="button" class="button" data-drop-kind="'+kind+'">'+label+'</button>').join('')+'</div></div>';
  const library='<aside class="diagram-task-library" aria-label="任务面板" hidden><header><strong data-diagram-library-title>任务</strong>'+button('close-tasks','收起任务面板','x')+'</header><input type="search" class="input" data-diagram-task-search aria-label="搜索任务" placeholder="搜索任务"><div class="diagram-task-list" data-diagram-task-list></div><footer><span data-diagram-library-count></span>'+button('node-task','新建任务','plus')+'</footer></aside>';
- dialog=L.dialog({title:'画布',wide:true,body:'<div class="diagram-draft" data-diagram-draft></div><div data-canvas-schedule-conflict hidden></div>'+toolbar+'<div class="diagram-workspace">'+library+'<div class="diagram-stage" tabindex="0" role="application" aria-label="图示画布，双击节点编辑，拖动空白移动画布"><div class="diagram-world"><svg class="diagram-wires" width="1" height="1" aria-hidden="true"></svg><div class="diagram-nodes"></div><div class="diagram-editors"></div></div><div class="diagram-empty" data-diagram-empty data-diagram-ui hidden>'+button('add','添加第一个节点','plus')+'</div><div class="diagram-properties" data-diagram-properties data-diagram-ui hidden></div>'+dropMenu+'<div class="diagram-map" data-canvas-map data-diagram-ui hidden><svg preserveAspectRatio="none" aria-label="画布缩略图"></svg></div><div class="diagram-zoom-controls" data-diagram-ui>'+button('zoom-out','缩小','minus')+'<button class="diagram-zoom-value" data-diagram-action="fit" data-diagram-zoom title="适合画布">100%</button>'+button('zoom-in','放大','plus')+button('fit','适合画布','fit')+'</div><div class="diagram-stage-footer" data-diagram-ui><span data-diagram-count></span>'+button('help','操作帮助','help')+'</div></div></div>',
-  onClose:async()=>{if(creationFlight&&dialog.q('[data-canvas-schedule-conflict]:not([hidden])')){schedulePrompt.cancel();return false;}if(creatingTasks.size){L.toast('任务正在添加，完成后即可关闭。');return false;}finishEdit();if(gesture)endGesture({},true);if(taskCanvas&&!recordId&&!creationFlight&&!creationSubmitted&&!options.taskInput?.title&&!options.submission&&sameContent(initialContent,doc)&&!options.resuming){creation.acknowledge(creation.values);cleanup();return true;}try{await saveNow();cleanup();return true;}catch(error){syncContent(false);if((session?.flushLocal()??creation?.flushLocal())===false){L.toast('尚未保存，浏览器也无法保留草稿，请先导出 JSON。',null,true);return false;}const close=await L.confirm('图示尚未保存',error.message+'。保留本机草稿并关闭？','保留草稿并关闭');if(close)cleanup();return close;}},
+ dialog=L.dialog({title:taskEditor?(recordId?'编辑任务':'新建任务'):'画布',wide:true,body:'<div class="diagram-draft" data-diagram-draft></div><div data-canvas-schedule-conflict hidden></div>'+planStart+toolbar+'<div class="diagram-workspace">'+library+'<div class="diagram-stage" tabindex="0" role="application" aria-label="画布，双击节点编辑，拖动空白移动画布"><div class="diagram-world"><svg class="diagram-wires" width="1" height="1" aria-hidden="true"></svg><div class="diagram-nodes"></div><div class="diagram-edge-handles" hidden><button type="button" data-edge-endpoint="from" tabindex="-1" aria-label="拖动连线起点" title="拖动连线起点"></button><button type="button" data-edge-endpoint="to" tabindex="-1" aria-label="拖动连线终点" title="拖动连线终点"></button></div><div class="diagram-editors"></div></div><div class="diagram-empty" data-diagram-empty data-diagram-ui hidden>'+button('add','添加第一个节点','plus')+'</div><div class="diagram-properties" data-diagram-properties data-diagram-ui hidden></div>'+dropMenu+'<div class="diagram-map" data-canvas-map data-diagram-ui hidden><svg preserveAspectRatio="none" aria-label="画布缩略图"></svg></div><div class="diagram-zoom-controls" data-diagram-ui>'+button('zoom-out','缩小','minus')+'<button class="diagram-zoom-value" data-diagram-action="fit" data-diagram-zoom title="适合画布">100%</button>'+button('zoom-in','放大','plus')+button('fit','适合画布','fit')+'</div><div class="diagram-stage-footer" data-diagram-ui><span data-diagram-count></span>'+button('help','操作帮助','help')+'</div></div></div>'+(taskEditor?'</section></div>':''),
+  onClose:async()=>{if(taskEditor&&!recordId&&!creationFlight&&!creationSubmitted){
+   await attachmentBuffer?.whenReady();
+   finishEdit();const nonempty=!!P.titleOf(doc.description,'')||doc.nodes.length>1;
+   if(nonempty||doc.description.trim()!=='#'){
+    syncContent(false);
+    if(creation?.flushLocal()===false){L.toast('无法保留本机草稿，请先保存任务',null,true);return false;}
+   }else creation?.acknowledge(creation.values);
+   cleanup();return true;
+  }if(creationFlight&&dialog.q('[data-canvas-schedule-conflict]:not([hidden])')){schedulePrompt.cancel();return false;}if(creatingTasks.size){L.toast('任务正在添加，完成后即可关闭。');return false;}finishEdit();if(gesture)endGesture({},true);if(taskCanvas&&!recordId&&!creationFlight&&!creationSubmitted&&!options.taskInput?.title&&!options.submission&&sameContent(initialContent,doc)&&!options.resuming){creation.acknowledge(creation.values);cleanup();return true;}try{await saveNow();cleanup();return true;}catch(error){syncContent(false);if((session?.flushLocal()??creation?.flushLocal())===false){L.toast('尚未保存，浏览器也无法保留草稿，请先导出 JSON。',null,true);return false;}const close=await L.confirm('图示尚未保存',error.message+'。保留本机草稿并关闭？','保留草稿并关闭');if(close)cleanup();return close;}},
   onMount:d=>{
    dialog=d;d.element.classList.add('diagram-backdrop');d.root.classList.add('diagram-dialog');d.root.setAttribute('aria-label','思维导图与流程图编辑器');
-   const heading=d.q('.dialog-header h2');heading.innerHTML=icon('layers',20)+'<input data-diagram-title aria-label="图示标题" maxlength="150" value="'+E(doc.title)+'">';
+   const heading=d.q('.dialog-header h2');heading.innerHTML=icon('layers',20)+'<input data-diagram-title aria-label="'+(taskEditor?'任务标题':'图示标题')+'" maxlength="'+(taskEditor?300:150)+'" value="'+E(doc.title)+'">';
    const meta=document.createElement('div');meta.className='diagram-header-meta';meta.innerHTML='<select data-diagram-category aria-label="记录分类">'+['待办','灵感','记录','引用'].map(value=>'<option '+(value===category?'selected':'')+'>'+value+'</option>').join('')+'</select><button data-diagram-save-state data-diagram-action="save" class="diagram-save-state" aria-live="polite">自动保存</button>';heading.after(meta);
-   if(taskCanvas){meta.querySelector('[data-diagram-category]').hidden=true;meta.insertAdjacentHTML('afterbegin',button('owner-task','待办详情','external'));}
+   if(taskCanvas){meta.querySelector('[data-diagram-category]').hidden=true;if(!taskEditor)meta.insertAdjacentHTML('afterbegin',button('owner-task','待办详情','external'));}
+   if(taskEditor){
+    if(recordId)meta.insertAdjacentHTML('beforeend','<button class="icon-button task-plan-delete" data-task-plan-delete aria-label="删除任务" title="删除任务">'+icon('trash',16)+'</button>');
+    if(recordId)d.on('[data-task-plan-delete]','click',e=>L.run(async()=>{
+     if(locked)return;
+     finishEdit();await saveNow();
+     if(await L.deleteTask(recordId))await d.close();
+    },e.currentTarget));
+    d.element.classList.add('task-plan-backdrop');d.root.classList.add('task-plan-dialog');
+    d.root.setAttribute('aria-label','任务编辑器');heading.querySelector('input').setAttribute('aria-label','任务标题');
+    heading.querySelector('input').placeholder='任务标题';
+    if(!recordId&&doc.description==='# ')heading.querySelector('input').value='';
+    if(options.dayContext){d.q('.modal-close').setAttribute('aria-label','返回当天');d.q('.modal-close').title='返回当天';}
+    descriptionInput=d.q('[data-task-description]');
+    descriptionInput.value=doc.description==='# '?'':doc.description;
+    const attachments=window.OneDayLiteAttachments?.create(L.store),editor=window.OneDayLiteEditor;
+    if(editor&&(attachments?.canUploadImage()||attachments?.canUploadFile())){
+     const field=d.q('.task-plan-paper-heading');
+     const accept=attachments.canUploadFile()?'':' accept="image/*"';
+     field.insertAdjacentHTML('beforeend','<button type="button" class="text-button" data-plan-attach>添加附件</button><input type="file" data-plan-file'+accept+' hidden>');
+     const fileInput=d.q('[data-plan-file]');
+     attachmentBuffer=editor.createContentBuffer({onPending:()=>paintSave(),onChange:value=>{descriptionInput.value=value;readDescription();}});
+     d.on('[data-plan-attach]','click',()=>fileInput.click());
+     fileInput.addEventListener('change',()=>{
+      const file=fileInput.files[0];fileInput.value='';if(!file)return;
+      attachmentBuffer.setValue(descriptionInput.value,false);
+      L.run(()=>attachmentBuffer.upload(file,attachments,{type:'task-draft',id:recordId||options.taskInput?.parent||'root'}),d.q('[data-plan-attach]'));
+     });
+     descriptionInput.addEventListener('input',()=>attachmentBuffer.setValue(descriptionInput.value,false));
+    }
+    d.q('.task-plan-workbench').dataset.planPane='description';
+    paintTaskPlanActions();
+    descriptionInput.addEventListener('focus',()=>{descriptionBase=copy(doc);});
+    descriptionInput.addEventListener('input',e=>{if(!e.isComposing)readDescription();});
+    descriptionInput.addEventListener('compositionend',readDescription);
+    descriptionInput.addEventListener('blur',()=>{if(descriptionBase)remember(descriptionBase);descriptionBase=null;paintSelection();});
+    d.q('.task-plan-nav').addEventListener('click',e=>{
+     const pane=e.target.closest('[data-task-pane]')?.dataset.taskPane;
+     if(!pane)return;
+     finishEdit();d.q('.task-plan-workbench').dataset.planPane=pane;
+     d.qa('[data-task-pane]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.taskPane===pane)));
+     if(pane==='canvas')requestAnimationFrame(()=>{if(!canvasShown&&stage.clientWidth){fit();canvasShown=true;}});
+    });
+    d.q('.task-plan-actions').addEventListener('click',e=>{const button=e.target.closest('[data-task-plan-action]');if(button)L.run(()=>taskPlanAction(button.dataset.taskPlanAction),button);});
+    d.element.addEventListener('click',e=>{
+     const button=e.target.closest('[data-plan-choice]');
+     if(!button||locked||creationFlight||creationSubmitted&&!recordId||button.getAttribute('aria-pressed')==='true')return;
+     const {planChoice:field,choiceValue:value}=button.dataset,task=L.find(recordId);
+     if(!task){
+      if(field==='category')category=value;
+      if(field==='priority')priority=value;
+      if(field==='area')area=value;
+      if(field==='mode')dayMode=value;
+      syncContent(false);paintTaskPlanActions();return;
+     }
+     if(field==='category')return;
+     L.run(async()=>{
+      if(field==='mode')await L.setTaskDayMode(recordId,value);
+      if(field==='priority')await L.store.patch('tasks',recordId,{'优先级':{select:value}},task);
+      if(field==='area')await L.store.patch('tasks',recordId,{'任务归属':{text:value}},task);
+      paintTaskPlanActions();
+     },button);
+    });
+   }
    stage=d.q('.diagram-stage');world=d.q('.diagram-world');wires=d.q('.diagram-wires');nodeLayer=d.q('.diagram-nodes');editorLayer=d.q('.diagram-editors');
    if(row)attachSession(row);else creation=L.creationDraft(draftKey,{body:D.encode(doc),category,submission:creationSubmitted,taskInput:options.taskInput});
    if(taskCanvas)schedulePrompt=L.createSchedulePrompt(d,'[data-canvas-schedule-conflict]');
    unregister=L.registerDraftSource({flushLocal(){syncContent(false);return session?session.flushLocal():creation?.flushLocal()!==false;},isDirty:()=>!!creationFlight||!!creation?.dirty||!!session?.dirty});
-   renderScene();unsubscribe=L.store.subscribe(refreshTasks);requestAnimationFrame(()=>{if(!row||doc.view.x===0&&doc.view.y===0&&doc.view.zoom===1)fit();stage.focus({preventScroll:true});if(!note)syncContent();});
+   renderScene();unsubscribe=L.store.subscribe(()=>{refreshTasks();if(taskEditor)paintTaskPlanActions();});requestAnimationFrame(()=>{
+    if(taskEditor){if(stage.clientWidth){if(!row||doc.view.x===0&&doc.view.y===0&&doc.view.zoom===1)fit();canvasShown=true;}}
+    else{if(!row||doc.view.x===0&&doc.view.y===0&&doc.view.zoom===1)fit();stage.focus({preventScroll:true});if(!note)syncContent();}
+   });
    resizeObserver=new ResizeObserver(()=>{miniBounds=null;if(editing){const node=doc.nodes.find(n=>n.id===editing.id),r=stage.getBoundingClientRect();doc.view.x=r.width/2-(node.x+node.width/2)*doc.view.zoom;doc.view.y=Math.max(55,(r.height-100)/2)-(node.y+node.height/2)*doc.view.zoom;}paintView();});resizeObserver.observe(stage);
    const map=d.q('[data-canvas-map] svg');let mapPointer=null,mapOffset={x:0,y:0};
    function moveMap(e){
@@ -514,7 +810,14 @@ L.openDiagram=function(id,options={}){
    stage.addEventListener('pointerdown',onPointerDown);stage.addEventListener('pointermove',onPointerMove);stage.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);endGesture(e);});stage.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);endGesture(e,true);});
    stage.addEventListener('lostpointercapture',e=>{if(pointers.has(e.pointerId)){pointers.delete(e.pointerId);endGesture(e,true);}});
    stage.addEventListener('wheel',e=>{if(e.target.closest('[data-diagram-ui],textarea'))return;e.preventDefault();finishEdit();if(e.ctrlKey||e.metaKey||!e.deltaX&&Math.abs(e.deltaY)>=40){zoomAt(doc.view.zoom*Math.exp(-e.deltaY*.002),e.clientX,e.clientY);}else{doc.view.x-=e.deltaX;doc.view.y-=e.deltaY;paintView();}clearTimeout(timer);timer=setTimeout(()=>syncContent(),250);},{passive:false});
-   stage.addEventListener('dblclick',e=>{const target=document.elementFromPoint(e.clientX,e.clientY);if(locked||!target||target.closest('[data-diagram-ui],textarea,[data-port]'))return;const node=target.closest('[data-node-id]');if(node)beginEdit(node.dataset.nodeId);else if(!target.closest('[data-edge-id]'))add('node',point(e.clientX,e.clientY));});
+   stage.addEventListener('dblclick',e=>{
+    const target=document.elementFromPoint(e.clientX,e.clientY);
+    if(locked||!target||target.closest('[data-diagram-ui],textarea,[data-port],[data-edge-endpoint]'))return;
+    const node=target.closest('[data-node-id]'),edge=target.closest('[data-edge-id]');
+    if(node)beginEdit(node.dataset.nodeId);
+    else if(edge)insertOnEdge(edge.dataset.edgeId);
+    else add('node',point(e.clientX,e.clientY));
+   });
    stage.addEventListener('contextmenu',e=>{if(!e.target.matches('input,textarea')&&!e.target.isContentEditable)e.preventDefault();});
    d.q('.diagram-task-library').addEventListener('pointerdown',onTaskDrag);d.element.addEventListener('pointermove',onTaskDrag);d.element.addEventListener('pointerup',onTaskDrag);d.element.addEventListener('pointercancel',onTaskDrag);
    d.on('[data-diagram-task-search]','input',e=>{taskSearch=e.target.value;paintTaskLibrary();});
@@ -526,7 +829,7 @@ L.openDiagram=function(id,options={}){
     if(drop.dataset.dropKind==='cancel'){dismissDrop();stage.focus({preventScroll:true});}
     else chooseDrop(drop.dataset.dropKind);
    }
-   dropPicker.addEventListener('pointerup',e=>{if(e.pointerType==='touch')handleDropChoice(e);});
+   dropPicker.addEventListener('pointerup',e=>{if(e.pointerType==='touch'&&e.button===0)handleDropChoice(e);});
    dropPicker.addEventListener('click',handleDropChoice);
    d.element.addEventListener('click',e=>{
     const action=e.target.closest('[data-diagram-action]'),toolButton=e.target.closest('[data-diagram-tool]'),color=e.target.closest('[data-diagram-color]'),collapse=e.target.closest('[data-collapse]'),draft=e.target.closest('[data-local]'),libraryTask=e.target.closest('[data-library-task]'),taskToggle=e.target.closest('[data-task-toggle]');
@@ -536,19 +839,22 @@ L.openDiagram=function(id,options={}){
     else if(toolButton)setTool(toolButton.dataset.diagramTool);
     else if(color)perform(()=>{for(const node of doc.nodes.filter(n=>selection.has(n.id)))node.color=color.dataset.diagramColor;});
     else if(collapse)perform(()=>{const node=doc.nodes.find(n=>n.id===collapse.dataset.collapse);node.collapsed=!node.collapsed;});
-    else if(draft&&session){try{if(draft.dataset.local==='restore'){const restored={...session.values,...session.draft.fields},next=D.decode(restored[bodyField]);if(!next)throw Error('草稿不是有效的图示，已保留原草稿，可先导出核对。');session.restore();doc=next;if(!taskCanvas)category=session.values['便签分类'];}else if(draft.dataset.local==='discard'){session.discard();doc=D.decode(session.values[bodyField]);}else{session.export();return;}selection=new Set([...selection].filter(id=>D.visible(doc).nodes.some(n=>n.id===id)));selectedEdge='';linkStart=null;tool='select';locked=false;stage.removeAttribute('aria-disabled');d.q('[data-diagram-title]').readOnly=false;d.q('[data-diagram-title]').value=doc.title;d.q('[data-diagram-category]').value=category;d.q('[data-diagram-draft]').innerHTML='';renderScene();}catch(error){L.toast(error.message,null,true);}}
+    else if(draft&&session){try{if(draft.dataset.local==='restore'){const restored={...session.values,...session.draft.fields},next=D.decode(restored[bodyField]);if(!next)throw Error('草稿不是有效的图示，已保留原草稿，可先导出核对。');session.restore();doc=next;if(!taskCanvas)category=session.values['便签分类'];}else if(draft.dataset.local==='discard'){session.discard();doc=D.decode(session.values[bodyField]);}else{session.export();return;}selection=new Set([...selection].filter(id=>D.visible(doc).nodes.some(n=>n.id===id)));selectedEdge='';linkStart=null;tool='select';locked=false;stage.removeAttribute('aria-disabled');d.q('[data-diagram-title]').readOnly=false;d.q('[data-diagram-title]').value=doc.title;d.q('[data-diagram-category]').value=category;d.q('[data-diagram-draft]').innerHTML='';renderScene();if(taskEditor){descriptionInput.readOnly=false;descriptionInput.value=doc.description??P.write(doc);readDescription();}}catch(error){L.toast(error.message,null,true);}}
    });
    d.element.addEventListener('change',e=>{
     if(locked)return;const value=e.target.value;
     if(e.target.matches('[data-diagram-shape]'))perform(()=>{const node=currentNode();node.shape=value;if(node.shape==='diamond')node.height=Math.max(100,node.height);});
     else if(e.target.matches('[data-diagram-node-kind]')){if(value==='task')makeTask();else perform(()=>{const node=currentNode();if(node.kind==='task')tasks.unlink(node);node.kind=value;node.shape=value==='decision'?'diamond':['start','end'].includes(value)?'ellipse':value==='note'?'rect':'rounded';if(value==='decision')node.height=Math.max(100,node.height);if(value==='group'){node.width=Math.max(320,node.width);node.height=Math.max(160,node.height);}});}
     else if(e.target.matches('[data-diagram-task-status]')){const taskId=currentNode().taskId;Promise.resolve().then(()=>tasks.setStatus(taskId,value)).catch(L.handleError).finally(()=>{refreshTasks();const selected=currentNode(),control=d.q('[data-diagram-task-status]');if(control&&selected?.kind==='task')control.value=tasks.resolve(selected).status;});}
-    else if(e.target.matches('[data-diagram-edge-kind]'))perform(()=>{const edge=currentEdge();doc.edges=doc.edges.filter(item=>item.id!==edge.id);const changed=D.connect(doc,edge.from,edge.to,{...edge,kind:value});changed.id=edge.id;});
-    else if(e.target.matches('[data-diagram-connection-kind]')){edgeKind=value;setTool('connect');}
+    else if(e.target.matches('[data-diagram-edge-style]'))perform(()=>{currentEdge()[e.target.dataset.diagramEdgeStyle]=value;});
     else if(e.target.matches('[data-diagram-category]')){category=value;syncContent();}
    });
    d.on('[data-diagram-title]','focus',()=>{titleBefore=copy(doc);});
-   d.on('[data-diagram-title]','input',e=>{if(locked)return;doc.title=e.target.value.trim()||'未命名图示';syncContent();});
+   d.on('[data-diagram-title]','input',e=>{if(locked)return;doc.title=e.target.value.trim()||(taskEditor?'未命名任务':'未命名图示');
+    if(taskEditor){const node=doc.nodes[0];node.text=doc.title;nodeElements.get(node.id).querySelector('.diagram-node-label').textContent=doc.title;
+     if(descriptionError){descriptionInput.value=descriptionInput.value.replace(/^[^\n]*/,'# '+doc.title);doc.description=descriptionInput.value;}}
+    syncContent();
+   });
    d.on('[data-diagram-title]','blur',e=>{if(titleBefore)remember(titleBefore);titleBefore=null;e.target.value=doc.title;paintSelection();});
    d.element.addEventListener('focusin',e=>{if(e.target.matches('[data-diagram-edge-label]'))labelBefore=copy(doc);});
    d.element.addEventListener('input',e=>{if(e.target.matches('[data-diagram-edge-label]')&&!locked){const edge=currentEdge();edge.label=e.target.value;paintEdges();syncContent();}});

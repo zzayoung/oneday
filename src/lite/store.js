@@ -84,8 +84,13 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
  function taskProperties(o){const title=String(o.title||'').trim();if(!title||title.length>300)throw Error('任务标题需为 1–300 个字');const now=new Date().toISOString();let props={'任务标题':{text:title},'任务类型':{select:o.parent?'子任务':'主任务'},'任务状态':{select:C.STATUS[0]},'状态开始时间':{date:now},'创建时间':{date:now},'任务详情':{text:o.body||''},'回收站':{checkbox:false}};
   if(o.parent)props['父任务ID']={text:o.parent};
   if(o.priority)props['优先级']={select:o.priority};if(o.date){if(!C.validDate(o.date))throw Error('计划日期无效');props['计划开始时间']={date:o.date+'T'+(o.start||'00:00')+':00Z'};props['计划截止时间']={date:(o.endDate||o.date)+'T'+(o.end||'23:59')+':00Z'};}
+  if(schemaHasTaskField('任务归属')&&['个人','工作'].includes(o.area))props['任务归属']={text:o.area};
   if(schemaHasTaskField('最后期限')&&o.deadline!==undefined)props['最后期限']={date:o.deadline||null};
   if(schemaHasTaskField('分配日期')&&o.assignDate){if(!C.validDate(o.assignDate))throw Error('分配日期无效');props['分配日期']={date:o.assignDate};}
+  if(schemaHasTaskField('任务分配方式')&&['single','ongoing'].includes(o.dayMode)){
+   props['任务分配方式']={text:o.dayMode};
+   if(o.dayMode==='ongoing'&&o.assignDate)props['持续分配日期']={text:o.assignDate};
+  }
   if(schemaHasTaskField('预计时长')&&o.estimate!==undefined)props['预计时长']={number:o.estimate?Number(o.estimate):null};
   if(schemaHasTaskField('允许并行')&&o.parallel!==undefined)props['允许并行']={checkbox:!!o.parallel};
   return props;
@@ -108,7 +113,8 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
   if(options.corrected&&(cur!=='进行中'||expected?.['任务状态']!=='进行中'||!C.same(t['状态开始时间'],expected['状态开始时间'])))throw Error('本次计时已被其他设备修改，未执行时间修正；请重新读取后核对');
   if(cur===next)return t;
   if(expected&&(cur!==(expected['任务状态']||C.STATUS[0])||!C.same(t['状态开始时间'],expected['状态开始时间'])))throw Error('其他设备已切换任务状态，请重新读取后操作');
-  const dayPlanning=schemaHasTaskField('分配日期'),completedDate=dayPlanning&&next==='完成'?C.localDay(new Date(at)):null;
+  const dayPlanning=schemaHasTaskField('分配日期'),completedDate=dayPlanning&&next==='完成'?(options.completedDate||C.localDay(new Date(at))):null;
+  if(completedDate&&(!C.validDate(completedDate)||completedDate>C.localDay()))throw Error('请选择今天或更早的完成日期');
   if(typeof db.transitionStatus==='function'){const result=await db.transitionStatus({recordId:tid,status:next,expectedVersion:t._version,...(options.corrected?{endedAt:at}:{}),...(completedDate?{completedDate}:{})});if(!result?.task||!C.id(result.task))throw Error('状态保存未得到云端确认，请刷新核对');if(result.log)local('logs',result.log);return local('tasks',result.task);}
   const ts=new Date(at).toISOString(),end=Date.parse(ts),start=C.stamp(t['状态开始时间']);if(end>Date.now()+60000)throw Error('状态时间不能在未来');if(Number.isFinite(start)&&end<start)throw Error('状态切换不能早于本次开始时间');
   const logs=await all('logs');const props={'任务状态':{select:next},'状态开始时间':{date:ts},'状态结束时间':{date:C.terminal(next)?ts:null}};if(next==='完成')props['任务进度']={number:100};else if(C.terminal(cur))props['任务进度']={number:0};
@@ -130,14 +136,17 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
  function setStatus(tid,next,at=new Date().toISOString(),expected,options={}){
   if(!C.STATUS.includes(next))return Promise.reject(Error('未知任务状态'));
   const fields=statusFields(tid,next,at);
+  if(fields['实际完成日期']&&options.completedDate)fields['实际完成日期']=options.completedDate;
   const previous=statusFlights.get(tid),follows=previous&&(!expected||expected['任务状态']===previous.fields['任务状态']&&C.same(expected['状态开始时间'],previous.fields['状态开始时间']));
   const entry={fields,promise:optimisticWrite([{key:'tasks',id:tid,fields}],async()=>transitionRaw(tid,next,at,follows?await previous.promise:expected,options))};statusFlights.set(tid,entry);
   return entry.promise.finally(()=>{if(statusFlights.get(tid)===entry)statusFlights.delete(tid);});
  }
  function addWorklog(tid,body){return enqueue(async()=>{if(!String(body).trim())throw Error('先写一点执行记录');const t=await fresh('tasks',tid);if(t['回收站'])throw Error('任务已在回收站');const now=new Date().toISOString();return addRaw('notes',{'便签内容':{text:String(body).trim()},'便签分类':{select:'记录'},'关联任务ID':{text:tid},'关联任务标题':{text:t['任务标题']},'便签状态':{select:'已关联'},'置顶':{checkbox:false},'来源':{text:'OneDay.Lite/worklog'},'创建时间':{date:now},'更新时间':{date:now}});});}
  function createNote(body,category='灵感'){return enqueue(()=>{if(!String(body).trim())throw Error('先写下内容');const now=new Date().toISOString();return addRaw('notes',{'便签内容':{text:String(body).trim()},'便签分类':{select:category},'便签状态':{select:'未处理'},'置顶':{checkbox:false},'来源':{text:'OneDay.Lite/capture'},'创建时间':{date:now},'更新时间':{date:now}});});}
- function convertNote(nid){return enqueue(async()=>{const n=await fresh('notes',nid),linked=n['关联任务ID']||conversions[nid];if(linked){const existing=await fresh('tasks',linked);if(existing['回收站'])throw Error('原关联任务在回收站，请先恢复');if(!n['关联任务ID'])await updateRaw('notes',nid,{'关联任务ID':{text:linked},'关联任务标题':{text:existing['任务标题']},'便签状态':{select:'已关联'}},n);return existing;}
-  const text=n['便签内容']||'';const t=await createRaw({title:C.plain(text.split('\n').find(s=>s.trim())||'新任务').slice(0,100),body:text});conversions[nid]=C.id(t);
+ function convertNote(nid,chooseDetails){return enqueue(async()=>{const n=await fresh('notes',nid),linked=n['关联任务ID']||conversions[nid];if(linked){const existing=await fresh('tasks',linked);if(existing['回收站'])throw Error('原关联任务在回收站，请先恢复');if(!n['关联任务ID'])await updateRaw('notes',nid,{'关联任务ID':{text:linked},'关联任务标题':{text:existing['任务标题']},'便签状态':{select:'已关联'}},n);return existing;}
+  const text=n['便签内容']||'',title=C.plain(text.split('\n').find(s=>s.trim())||'新任务').slice(0,100);
+  const details=await chooseDetails?.(title);if(chooseDetails&&!details)return null;
+  const t=await createRaw({title,body:text,...details});conversions[nid]=C.id(t);
   try{await updateRaw('notes',nid,{'关联任务ID':{text:C.id(t)},'关联任务标题':{text:t['任务标题']},'便签状态':{select:'已关联'},'更新时间':{date:new Date().toISOString()}},n);}catch(e){throw partial('任务已创建，原便签尚未关联。请刷新核对，不要重复转为任务。',{createdTask:C.id(t),noteId:nid});}return t;
  });}
  function trashTask(tid,restore=false,{pauseRunning=false}={}){

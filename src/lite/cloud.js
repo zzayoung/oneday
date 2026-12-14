@@ -48,7 +48,7 @@ function createDatabase({fetch:fetcher=globalThis.fetch,origin='',uuid=()=>globa
   for(let attempt=0;attempt<3;attempt++){const revision=String((await request('/revision')).revision),pages=await Promise.all([...KEYS.map(key=>readPages('/records/'+key)),readPages('/files')]);if(revision!==String((await request('/revision')).revision))continue;const tables=Object.fromEntries(KEYS.map((key,i)=>[key,pages[i]]));if(KEYS.reduce((n,key)=>n+tables[key].length,0)>100000)throw Error('记录超过当前完整备份的 10 万条安全上限，未生成不完整文件');return{app:'OneDay',edition:'Sites',version:'1.11.0',exportedAt:new Date().toISOString(),revision,tables,attachments:pages[KEYS.length],attachmentBytesIncluded:false,attachmentNotice:'此 JSON 包含附件清单与受保护地址；附件原始字节需另行下载保存。'};}throw Error('备份期间记录持续变化，请等其他设备保存完成后重试；未生成不完整文件');
  }
  const db={
-  kind:'sites',taskFields:['最后期限','预计时长','允许并行','分配日期'],capabilities:{taskFields:['最后期限','预计时长','允许并行','分配日期'],atomicVersion:true,cloud:true},
+  kind:'sites',taskFields:['最后期限','预计时长','允许并行','分配日期','分配历史','任务分配方式','持续分配日期','任务归属'],capabilities:{taskFields:['最后期限','预计时长','允许并行','分配日期','分配历史','任务分配方式','持续分配日期','任务归属'],atomicVersion:true,cloud:true},
   session:()=>request('/session'),
   async query({databaseId,pageSize=200,startCursor}={}){const params=new URLSearchParams({limit:String(Math.max(1,Math.min(200,pageSize)))});if(startCursor)params.set('cursor',startCursor);return request('/records/'+table(databaseId)+'?'+params);},
   async getRecord({databaseId,recordId}){return (await request('/records/'+table(databaseId)+'/'+encodeURIComponent(recordId))).record;},

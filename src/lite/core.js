@@ -41,13 +41,16 @@ function onDay(t,ds){const a=day(t['计划开始时间']),b=day(t['计划截止�
 const progressDays=t=>String(t['推进日期']||'').split(',').filter(B.validDate);
 const completedDay=t=>t['任务状态']==='完成'?(day(t['实际完成日期'])||(Number.isFinite(stamp(t['状态结束时间']||t['状态开始时间']))?localDay(new Date(t['状态结束时间']||t['状态开始时间'])):'')):'';
 const taskState=t=>(t['任务状态']||STATUS[0])===STATUS[0]&&t['轻量进行中']?STATUS[1]:t['任务状态']||STATUS[0];
-const assignedDay=(t,today)=>{const date=day(t['分配日期']);return date>=today?date:'';};
+const taskDayMode=t=>['single','ongoing'].includes(t['任务分配方式'])?t['任务分配方式']:'';
+const activeAssignedDays=t=>taskDayMode(t)==='ongoing'?String(t['持续分配日期']||'').split(',').filter(B.validDate):[day(t['分配日期'])].filter(Boolean);
+const assignedDay=(t,today)=>activeAssignedDays(t).find(date=>date>=today)||'';
+const isTaskBacklog=(task,today=localDay())=>!terminal(task['任务状态'])&&!(taskDayMode(task)==='single'&&assignedDay(task,today));
 const deadlineDay=t=>day(t['最后期限']||t['计划截止时间']);
 function dayLane(t,ds,today,timed=false){
  if(t['回收站'])return '';
  if(completedDay(t)===ds)return 'done';
  if(timed||progressDays(t).includes(ds))return 'doing';
- if(ds<today||terminal(t['任务状态'])||!(assignedDay(t,today)===ds||onDay(t,ds)))return '';
+ if(ds<today||terminal(t['任务状态'])||!(activeAssignedDays(t).includes(ds)||onDay(t,ds)))return '';
  return taskState(t)===STATUS[1]?'doing':'todo';
 }
 function movePlan(t,ds){if(!B.validDate(ds))throw Error('日期无效');const a=t['计划开始时间'],b=t['计划截止时间'];if(!a&&!b)return {'计划开始时间':{date:ds+'T00:00:00Z'},'计划截止时间':{date:ds+'T23:59:00Z'}};const ref=day(a||b),delta=Math.round((Date.parse(ds+'T00:00:00Z')-Date.parse(ref+'T00:00:00Z'))/86400000),out={};for(const k of ['计划开始时间','计划截止时间'])if(t[k])out[k]={date:B.plusDays(day(t[k]),delta)+t[k].slice(10)};return out;}
@@ -155,5 +158,5 @@ function toggleCheck(s,line){let a=s.split('\n');if(a[line])a[line]=a[line].repl
 function plain(s){return String(s||'').replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[#*_`~>|]/g,'').replace(/\[[ xX]\]/g,'').replace(/\s+/g,' ').trim();}
 function taskTitle(markdown){return String(markdown||'').trimStart().split(/\r?\n/,1)[0].replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s*)?|\d+[.)]\s+)/,'').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\*([^*]+)\*/g,(_,a,b,c,d,e)=>a||b||c||d||e).trim().slice(0,300);}
 function taskContent(task){const title=String(task?.['任务标题']||''),body=String(task?.['任务详情']??task?.['任务描述']??'');return /^<!--oneday-diagram:\d+-->/.test(body)||!body.trim()?title:!title.trim()||taskTitle(body)===title.trim()?body:title+'\n\n'+body;}
-return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,progressDays,completedDay,taskState,assignedDay,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
+return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,progressDays,completedDay,taskState,taskDayMode,activeAssignedDays,assignedDay,isTaskBacklog,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
 });

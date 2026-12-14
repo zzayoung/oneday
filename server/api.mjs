@@ -213,11 +213,15 @@ async function listRecords(DB, owner, table, url) {
 
 async function createRecord(request, DB, owner, table) {
   const body = await readJson(request), id = identifier(body.recordId), requestId = identifier(body.requestId, '请求编号');
-  const fields = properties(body.properties), serialized = payloadString(fields);
+  const fields = properties(body.properties);
   const requestHash = await hash({ operation: 'create', table, id, fields });
   const prior = await priorReceipt(DB, owner, requestId, requestHash);
   if (prior) return json(prior, 201);
-  const now = new Date().toISOString(), result = { record: { _id: id, _version: 1, ...fields } };
+  const now = new Date().toISOString();
+  if (table === 'tasks' && fields['任务状态'] === STATUSES[0] && Date.parse(fields['状态开始时间']) > Date.parse(now)) {
+    fields['状态开始时间'] = now;
+  }
+  const serialized = payloadString(fields), result = { record: { _id: id, _version: 1, ...fields } };
   const response = await transaction(DB, {
     owner, requestId, requestHash, operation: `create:${table}`, response: result,
     guard: 'NOT EXISTS (SELECT 1 FROM oneday_records WHERE owner_id = ? AND table_name = ? AND record_id = ?)', guardParams: [owner, table, id],
@@ -292,7 +296,7 @@ async function changeStatus(request, DB, owner, id) {
   }));
 
   const end = Date.parse(now);
-  if (Number.isFinite(start) && end < start) invalid('状态开始时间晚于服务器当前时间，请先核对原记录。');
+  if (nextStatus !== '完成' && Number.isFinite(start) && end < start) invalid('状态开始时间晚于服务器当前时间，请先核对原记录。');
   const next = { ...JSON.parse(row.payload), '任务状态': nextStatus, '状态开始时间': now, '状态结束时间': terminal(nextStatus) ? now : null };
   if (next['轻量进行中']) next['轻量进行中'] = false;
   if (completedDate) next['实际完成日期'] = completedDate;

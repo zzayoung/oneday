@@ -1,7 +1,4 @@
 /* Drawing stays inside OneDay's existing theme and fills the working viewport. */
-.records-intro.records-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
-.records-heading .button{min-height:38px;font-size:14px;padding:8px 14px;gap:7px}
-.diagram-record .record-preview{padding:0;overflow:hidden}
 .diagram-card-preview{height:190px;display:grid;place-items:center;border-radius:10px;background:#f8fafc;overflow:hidden;margin-bottom:14px}
 .diagram-card-preview>svg{width:100%;height:100%;display:block;pointer-events:none}
 .diagram-card-title{font-size:18px!important;line-height:1.4!important;margin:0 0 5px!important;font-weight:650;color:var(--ink)}
@@ -55,9 +52,16 @@
 .diagram-wires{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .diagram-edge-hit{fill:none;stroke:transparent;stroke-width:18px;pointer-events:stroke;cursor:pointer}
 .diagram-edge-line{fill:none;stroke:#8d9bb0;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
-.diagram-edge-line.branch{stroke-width:2.5;stroke:#9daec4}
 .diagram-edge.selected .diagram-edge-line{stroke:var(--green);stroke-width:3}
 .diagram-edge-label{font-family:inherit;font-size:14px;font-weight:500;fill:var(--text);paint-order:stroke;stroke:var(--soft2);stroke-width:7px;stroke-linejoin:round;pointer-events:all;cursor:text}
+.diagram-edge-handles{position:absolute;inset:0;pointer-events:none}
+.diagram-edge-handles button{position:absolute;display:grid;place-items:center;width:44px;height:44px;padding:0;background:none;border:0;pointer-events:auto;touch-action:none;cursor:grab;transform:translate(-50%,-50%) scale(var(--diagram-inverse-zoom,1))}
+.diagram-edge-handles button::after{content:"";display:block;width:14px;height:14px;border:2px solid var(--ink);border-radius:50%;background:var(--surface);box-shadow:0 0 0 3px var(--surface)}
+.diagram-edge-handles button:hover::after{background:var(--ink)}
+.reconnecting .diagram-edge-handles button{visibility:hidden}
+.reconnecting .diagram-edge.selected .diagram-edge-line,.reconnecting .diagram-edge.selected .diagram-edge-label{opacity:.25}
+.diagram-node.reconnect-target .diagram-node-shape>*{stroke:#3977e2;stroke-width:2.5}
+.diagram-node.reconnect-target .diagram-port{display:flex}
 .diagram-connection-preview{fill:none;stroke:var(--green);stroke-width:2;stroke-dasharray:7 5;pointer-events:none}
 .diagram-nodes{position:absolute;left:0;top:0;width:1px;height:1px}
 .diagram-node{position:absolute;display:flex;align-items:center;justify-content:center;padding:12px 18px;cursor:grab;outline:none;color:var(--node-text);touch-action:none;transform:translateZ(0)}
@@ -108,8 +112,6 @@
  .diagram-toolbar{gap:6px}.diagram-tool-group{padding-right:6px}
 }
 @media(max-width:640px){
- .records-intro.records-heading{display:flex;gap:8px;margin-bottom:12px}
- .records-heading .button{min-height:36px;padding:7px 12px}
  .diagram-card-preview{height:175px}
  .diagram-templates{gap:10px}.diagram-template{padding:9px;gap:10px}.diagram-template-preview{height:120px}.diagram-template strong{font-size:15px}
  .diagram-backdrop{padding:0!important;align-items:stretch!important}
@@ -166,7 +168,6 @@
 .diagram-node.task-missing .diagram-node-shape>*{stroke-dasharray:5 4;fill:#f3f1f0;stroke:#9b8e87}
 .diagram-node.task-missing .diagram-task-status{color:#725a4c}
 .diagram-node.kind-group .diagram-node-shape>*{fill-opacity:.5;stroke-dasharray:7 5}
-.diagram-edge-line.condition{stroke:#b9854b}.diagram-edge-line.loop{stroke:#9780bc}.diagram-edge-line.relation{stroke:#8893a0;stroke-dasharray:7 5}
 .diagram-edge.selected .diagram-edge-line{stroke:var(--ink)}
 .diagram-task-library{display:flex;flex-direction:column;flex:0 0 260px;min-width:0;width:260px;background:var(--surface);border-right:1px solid var(--line);padding:14px 12px 10px;gap:12px;z-index:15}
 .diagram-task-library>header{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink);font-size:16px}
@@ -232,4 +233,55 @@
   width:44px;height:44px;left:100%;right:auto;top:50%;transform:translate(-50%,-50%) scale(var(--diagram-inverse-zoom,1));z-index:6
  }
  .diagram-node.selected .diagram-port.port-right i{width:22px;height:22px;background:#3977e2;border:3px solid var(--surface);box-shadow:0 0 0 1px #3977e2}
+}
+.task-plan-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px;border-bottom:1px solid var(--line);flex:none}
+.task-plan-actions strong{color:var(--green);font-size:13px;white-space:nowrap}
+.task-plan-actions>div{display:flex;gap:6px;flex-wrap:wrap}
+.task-plan-actions .button{min-height:34px;padding-inline:10px;white-space:nowrap}
+.task-plan-nav{display:none}
+.task-plan-workbench{display:grid;grid-template-columns:minmax(260px,.78fr) minmax(0,1.42fr);flex:1;min-height:0;overflow:hidden}
+.task-plan-paper,.task-plan-canvas{display:flex;flex-direction:column;min-width:0;min-height:0}
+.task-plan-paper{padding:17px;gap:10px;border-right:1px solid var(--line)}
+.task-plan-paper-heading{display:flex;align-items:baseline;gap:12px;justify-content:space-between;font-size:13px}
+.task-plan-paper-heading label{font-weight:650;white-space:nowrap}
+.task-plan-paper-heading details{color:var(--muted)}
+.task-plan-paper-heading summary{cursor:pointer;text-align:right}
+.task-plan-paper-heading p{margin:6px 0 0;line-height:1.55}
+.task-plan-paper textarea{flex:1;min-height:0;width:100%;resize:none;border:1px solid var(--line);border-radius:12px;background:var(--soft2);color:var(--ink);padding:13px 14px;font:inherit;font-size:16px;line-height:1.65;touch-action:pan-y}
+.task-plan-paper textarea:focus{outline:2px solid var(--green);outline-offset:-2px}
+.task-plan-paper [role=status]{font-size:13px;margin:0;color:var(--red)}
+.task-plan-dialog[data-plan-new] .diagram-save-state{background:var(--green);color:var(--surface);border-radius:9px;min-width:66px;min-height:36px;padding:6px 10px}
+.diagram-summary-wire{fill:none;stroke:#9177ba;stroke-width:2.5;stroke-linecap:round;pointer-events:none}
+.diagram-node.is-summary .diagram-node-label{font-weight:650}
+@media(max-width:760px){
+ .task-plan-actions{align-items:stretch;flex-direction:column;gap:3px;padding:7px 10px}
+ .task-plan-actions>div{flex-wrap:nowrap;overflow:auto}
+ .task-plan-actions .button{flex:none;min-height:44px}
+ .task-plan-nav{display:flex;flex:none;gap:4px;padding:4px 10px;border-bottom:1px solid var(--line)}
+ .task-plan-nav button{flex:1;min-height:44px;border-radius:8px;font-weight:600;color:var(--muted)}
+ .task-plan-nav button[aria-pressed=true]{background:var(--soft2);color:var(--ink)}
+ .task-plan-workbench{display:flex;flex-direction:column}
+ .task-plan-paper,.task-plan-canvas{flex:1}
+ .task-plan-paper{border-right:0;padding:10px}
+ .task-plan-workbench[data-plan-pane=description] .task-plan-canvas,.task-plan-workbench[data-plan-pane=canvas] .task-plan-paper{display:none}
+}
+.task-plan-actions [data-task-plan-controls]{margin-right:auto}
+@media(max-width:760px){
+ .task-plan-actions{display:flex;flex-flow:row wrap;align-items:center;gap:5px 9px}
+ .task-plan-actions>strong{flex:1;white-space:normal}
+ .task-plan-actions [data-task-plan-controls]{order:1;width:100%;margin:0;scrollbar-width:thin}
+}
+
+.task-plan-category{padding:7px 16px;border-bottom:1px solid var(--line);flex:none}
+.task-plan-actions{flex-wrap:wrap;justify-content:flex-start}
+.task-plan-actions .task-plan-fields{align-items:center;gap:6px 12px;flex-wrap:wrap;overflow:visible}
+.task-plan-choice{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.task-plan-choice>span{font-size:12px;color:var(--muted)}
+.task-plan-choice button{min-height:30px;padding-inline:9px}
+.task-plan-choice button[aria-pressed=true]{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 1px 3px #24352620}
+@media(max-width:640px){
+ .task-plan-category{padding:5px 10px}
+ .task-plan-actions .task-plan-fields{gap:3px 8px}
+ .task-plan-choice .segmented{padding:2px}
+ .task-plan-choice button{min-height:34px;padding-inline:8px}
 }
