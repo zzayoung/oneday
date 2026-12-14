@@ -50,6 +50,22 @@ L.debounce=function(key,fn,ms=600){clearTimeout(L.timers.get(key));L.timers.set(
 L.autosize=function(el,max=160){if(!el)return;el.style.height='auto';el.style.height=Math.min(max,Math.max(26,el.scrollHeight))+'px';};
 L.updateInert=function(){const active=L.modalStack.length>0; $('app').inert=active||!!L.detail;if(L.detail)L.detail.element.inert=active;L.modalStack.forEach((m,i)=>m.element.inert=i!==L.modalStack.length-1);};
 let modalSeq=0;
+L.bindTextAttachments=(dialog,field,input,owner,changed,pending)=>{
+ const attachments=window.OneDayLiteAttachments?.create(L.store),editor=window.OneDayLiteEditor;
+ if(!editor||!attachments?.canUploadImage()&&!attachments?.canUploadFile())return;
+ const accept=attachments.canUploadFile()?'':' accept="image/*"';
+ field.insertAdjacentHTML('beforeend','<button type="button" class="text-button" data-plan-attach>添加附件</button><input type="file" data-plan-file'+accept+' hidden>');
+ const fileInput=dialog.q('[data-plan-file]');
+ const buffer=editor.createContentBuffer({onPending:pending,onChange:value=>{input.value=value;changed();}});
+ dialog.on('[data-plan-attach]','click',()=>fileInput.click());
+ fileInput.addEventListener('change',()=>{
+  const file=fileInput.files[0];fileInput.value='';if(!file)return;
+  buffer.setValue(input.value,false);
+  L.run(()=>buffer.upload(file,attachments,owner()),dialog.q('[data-plan-attach]'));
+ });
+ input.addEventListener('input',()=>buffer.setValue(input.value,false));
+ return buffer;
+};
 L.dialog=function({title,body,footer='',wide=false,onClose,onMount}){
  $('toastRoot').querySelector('.toast:not(.toast-error)')?.remove();
  const previous=document.activeElement,el=document.createElement('div'),titleId='dialogTitle'+(++modalSeq);el.className='dialog-backdrop';el.style.zIndex=100+L.modalStack.length*2;

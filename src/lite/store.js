@@ -83,6 +83,7 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
  }
  function taskProperties(o){const title=String(o.title||'').trim();if(!title||title.length>300)throw Error('任务标题需为 1–300 个字');const now=new Date().toISOString();let props={'任务标题':{text:title},'任务类型':{select:o.parent?'子任务':'主任务'},'任务状态':{select:C.STATUS[0]},'状态开始时间':{date:now},'创建时间':{date:now},'任务详情':{text:o.body||''},'回收站':{checkbox:false}};
   if(o.parent)props['父任务ID']={text:o.parent};
+  if(o.requestSource)props['需求来源']={text:o.requestSource};
   if(o.priority)props['优先级']={select:o.priority};if(o.date){if(!C.validDate(o.date))throw Error('计划日期无效');props['计划开始时间']={date:o.date+'T'+(o.start||'00:00')+':00Z'};props['计划截止时间']={date:(o.endDate||o.date)+'T'+(o.end||'23:59')+':00Z'};}
   if(schemaHasTaskField('任务归属')&&['个人','工作'].includes(o.area))props['任务归属']={text:o.area};
   if(schemaHasTaskField('最后期限')&&o.deadline!==undefined)props['最后期限']={date:o.deadline||null};
@@ -148,7 +149,9 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
  function convertNote(nid,chooseDetails){return enqueue(async()=>{const n=await fresh('notes',nid),linked=n['关联任务ID']||conversions[nid];if(linked){const existing=await fresh('tasks',linked);if(existing['回收站'])throw Error('原关联任务在回收站，请先恢复');if(!n['关联任务ID'])await updateRaw('notes',nid,{'关联任务ID':{text:linked},'关联任务标题':{text:existing['任务标题']},'便签状态':{select:'已关联'}},n);return existing;}
   const text=n['便签内容']||'',title=C.plain(text.split('\n').find(s=>s.trim())||'新任务').slice(0,100);
   const details=await chooseDetails?.(title);if(chooseDetails&&!details)return null;
-  const t=await createRaw({title,body:text,...details});conversions[nid]=C.id(t);
+  const requestSource=n['需求来源'];
+  const body=requestSource?text+'\n\n需求来源 · '+requestSource:text;
+  const t=await createRaw({title,body,requestSource,...details});conversions[nid]=C.id(t);
   try{await updateRaw('notes',nid,{'关联任务ID':{text:C.id(t)},'关联任务标题':{text:t['任务标题']},'便签状态':{select:'已关联'},'更新时间':{date:new Date().toISOString()}},n);}catch(e){throw partial('任务已创建，原便签尚未关联。请刷新核对，不要重复转为任务。',{createdTask:C.id(t),noteId:nid});}return t;
  });}
  function trashTask(tid,restore=false,{pauseRunning=false}={}){

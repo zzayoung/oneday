@@ -57,6 +57,35 @@ function reviewOf(task,now=Date.now()){
  return {time,date:day(local),clock:local.slice(11),due:time<=now,waiting:value.waiting===true,
   person:String(value.person||''),note:String(value.note||'')};
 }
+const requestSource='OneDay.Lite/request';
+const isRequest=note=>note['来源']===requestSource;
+function nextStep(task){
+ if(!task['下一步'])return null;
+ let step;
+ try{step=JSON.parse(task['下一步']);}catch{return null;}
+ if(typeof step?.text!=='string'||!step.text.trim())return null;
+ return {text:step.text,nodeId:typeof step.nodeId==='string'?step.nodeId:'',custom:step.custom===true,
+  effort:['short','deep'].includes(step.effort)?step.effort:''};
+}
+// Only explicit choices can be suggested. Never change the plan when browsing.
+function suggestStep(planned,backlog,effort,today=localDay()){
+ if(!effort)return null;
+ const ready=task=>!terminal(task['任务状态'])&&!task['回收站']&&!reviewOf(task);
+ const match=list=>list.find(task=>ready(task)&&nextStep(task)?.effort===effort);
+ return match(planned)||match(backlog.filter(t=>!assignedDay(t,today)&&!onDay(t,today)&&
+  day(t['计划开始时间'])<today&&day(t['计划截止时间'])<today))||null;
+}
+function weeklyDecision(t,today,lastTimed=''){
+ if(terminal(t['任务状态'])||t['回收站']||reviewOf(t)||assignedDay(t,today)||onDay(t,today)||
+    day(t['计划开始时间'])>=today||day(t['计划截止时间'])>=today)return '';
+ const deadline=day(t['最后期限']);
+ if(deadline&&deadline<=today)return ''; // Already covered by the due list.
+ const cutoff=B.plusDays(today,-7),{assigned,last}=recovery(t,today,cutoff,lastTimed);
+ if(assigned&&assigned>last)return assigned+' 安排后未记录推进';
+ if(last)return last<=cutoff?last+' 后未再推进':'';
+ const created=day(t['创建时间']);
+ return created&&created<=cutoff?'收下后一直未安排':'';
+}
 function progressNotes(task){
  try{
   const notes=JSON.parse(task['推进备注']||'{}');
@@ -96,6 +125,17 @@ function recentStart(today,markers=[],holiday){
   if(override?override==='workday':!weekend)remaining--;
  }
  return start;
+}
+function latestTimedDays(logs,now){
+ const lastTimed=new Map();
+ for(const log of logs){
+  if(log['状态']!=='进行中'||!log['结束时间'])continue;
+  const endTime=stamp(log['结束时间']);
+  if(!(endTime>stamp(log['开始时间'])))continue;
+  const day=localDay(new Date(endTime-1)),id=log['任务ID'];
+  if(day<=now&&day>(lastTimed.get(id)||''))lastTimed.set(id,day);
+ }
+ return lastTimed;
 }
 function recovery(task,today,start,lastTimed=''){
  const last=[...progressDays(task),lastTimed].filter(d=>d<=today).sort().pop()||'';
@@ -219,5 +259,5 @@ function toggleCheck(s,line){let a=s.split('\n');if(a[line])a[line]=a[line].repl
 function plain(s){return String(s||'').replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[#*_`~>|]/g,'').replace(/\[[ xX]\]/g,'').replace(/\s+/g,' ').trim();}
 function taskTitle(markdown){return String(markdown||'').trimStart().split(/\r?\n/,1)[0].replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s*)?|\d+[.)]\s+)/,'').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\*([^*]+)\*/g,(_,a,b,c,d,e)=>a||b||c||d||e).trim().slice(0,300);}
 function taskContent(task){const title=String(task?.['任务标题']||''),body=String(task?.['任务详情']??task?.['任务描述']??'');return /^<!--oneday-diagram:\d+-->/.test(body)||!body.trim()?title:!title.trim()||taskTitle(body)===title.trim()?body:title+'\n\n'+body;}
-return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,reviewOf,progressNotes,editProgress,wasAssigned,dayOutcome,recentStart,recovery,progressDays,completedDay,taskState,taskDayMode,activeAssignedDays,assignedDay,isTaskBacklog,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
+return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,reviewOf,requestSource,isRequest,nextStep,suggestStep,weeklyDecision,progressNotes,editProgress,wasAssigned,dayOutcome,recentStart,recovery,latestTimedDays,progressDays,completedDay,taskState,taskDayMode,activeAssignedDays,assignedDay,isTaskBacklog,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
 });

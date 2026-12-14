@@ -7,7 +7,7 @@ def script(path):
  return path.read_text().replace('</script','<\\/script')
 text=(S/'shell.html').read_text()
 for marker,content in {
- '/*__LITE_CSS__*/':'\n'.join((S/name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css','follow-up.css')),
+ '/*__LITE_CSS__*/':'\n'.join((S/name).read_text() for name in ('styles.css','appearance.css','day-workspace.css','reports.css','records.css','editor-keyboard.css','calendar.css','navigation.css','fullscreen.css','diagrams.css','follow-up.css','next.css')),
  '/*__SHARED_CORE__*/':script(R/'src/core.js'),
  '/*__LITE_CORE__*/':script(S/'core.js')+'\n'+script(S/'diagram-core.js')+'\n'+script(S/'task-plan.js')+'\n'+script(S/'diagram-tasks.js'),
  '/*__LITE_STORE__*/':script(S/'store.js'),
@@ -15,7 +15,7 @@ for marker,content in {
  '/*__LITE_EDITOR__*/':script(S/'editor.js'),
  '/*__LITE_THEMES__*/':script(S/'themes.js'),
  '/*__LITE_UI__*/':script(S/'ui.js')+'\n'+script(S/'appearance.js')+'\n'+script(S/'fullscreen.js'),
- '/*__LITE_VIEWS__*/':script(S/'views.js')+'\n'+script(S/'reports.js')+'\n'+script(S/'calendar.js')+'\n'+script(S/'navigation.js')+'\n'+script(S/'day-board.js')+'\n'+script(S/'day-events.js')+'\n'+script(S/'follow-up.js'),
+ '/*__LITE_VIEWS__*/':script(S/'views.js')+'\n'+script(S/'reports.js')+'\n'+script(S/'calendar.js')+'\n'+script(S/'navigation.js')+'\n'+script(S/'day-board.js')+'\n'+script(S/'day-events.js')+'\n'+script(S/'follow-up.js')+'\n'+script(S/'next.js'),
  '/*__LITE_BOARD__*/':script(S/'board.js'),
  '/*__LITE_DIALOGS__*/':script(S/'dialogs.js')+'\n'+script(S/'panels.js')+'\n'+script(S/'diagrams.js'),
  '/*__LITE_TIMELINE__*/':script(S/'gestures.js')+'\n'+script(S/'timeline.js'),

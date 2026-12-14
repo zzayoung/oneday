@@ -1,0 +1,52 @@
+.step-line,.step-source,.focus-suggestion{display:flex;align-items:center;gap:6px;min-width:0}
+.step-line{flex:1 1 100%;max-width:100%;background:var(--soft2);border-radius:10px;padding:0 6px}
+.step-line.empty-step{background:none;padding:0}
+.step-line .text-button,.step-source .text-button,.request-entry,.day-more{min-height:42px;font-size:14px;flex:none;color:var(--green);font-weight:600}
+.step-line .text-button:first-child{display:flex;align-items:center;gap:7px;flex:1;min-width:0;text-align:left;white-space:nowrap;justify-content:flex-start}
+.step-line span,.step-source span,.focus-suggestion>div{min-width:0;flex:1;overflow-wrap:anywhere;white-space:normal}
+.step-line span{font-size:15px;line-height:1.45;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.step-line svg,.step-line small{flex:none}
+.step-line small,.focus-suggestion small,.backup-label,.step-source span{font-size:13px;color:var(--muted)}
+.step-effort,.review-tabs,.focus-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.focus-choices,.focus-suggestion,.focus-empty,.review-tabs{margin-bottom:10px}
+.day-priority-tabs:is(.focus-choices,.step-effort,.review-tabs) button{padding-inline:2px;font-size:14px;min-height:40px}
+.day-priority-tabs:is(.focus-choices,.step-effort,.review-tabs) [aria-pressed=true]{background:var(--surface);color:var(--green);box-shadow:0 1px 5px #18274214}
+.focus-suggestion{padding:10px 12px;background:var(--soft2);border-radius:10px;color:var(--green);font-size:14px}
+.focus-suggestion strong{display:block;line-height:1.5;margin-top:3px;font-size:15px}
+.focus-suggestion .button{min-height:44px;flex:none;background:var(--surface)}
+.day-board-card-title [data-day-action=first]{margin-left:auto;color:var(--green);font-size:13px;padding:4px 12px;min-height:36px}
+.day-board-card-title:has([data-day-action=first]){gap:4px}
+.day-board-card-title:has([data-day-action=first]) .day-board-name{flex:1 1 34%;min-width:0;line-height:1.45}
+.day-board-card-title [data-day-action=detail]{width:40px;height:44px}
+.day-board-card-title [data-day-action=detail]::after{content:none}
+.day-board-card-title:has([data-day-action=first]):not(.day-compact) .day-board-name{flex-basis:60%}
+.day-board-card:has(.day-compact){margin-top:4px;padding:6px 0}
+.day-compact .backup-label{margin-right:4px}
+.day-compact small{flex-basis:100%}
+.day-compact .step-line small{flex-basis:auto}
+.day-more{width:100%;text-align:center}
+.review-tabs{position:sticky;top:0;z-index:1;background:var(--soft2)}
+.request-card p{white-space:pre-line;line-height:1.55}
+.records-heading .request-entry{margin-inline:8px}
+.diagram-button:is([data-diagram-action=set-step],[data-diagram-action=wait-reply]) span{display:inline!important}
+.diagram-button[data-diagram-action=set-step]{color:var(--green);background:var(--soft2)}
+@media(max-width:760px){
+ .task-plan-dialog:not([data-plan-new]):has([data-plan-pane=canvas]) .task-plan-actions{display:none}
+ .diagram-button:is([data-diagram-action=set-step],[data-diagram-action=wait-reply]){width:auto;gap:3px;white-space:nowrap;min-height:42px}
+ .day-board-toolbar [data-day-drop-label]{display:none}
+ .day-board-toolbar [data-day-review-count]{margin-right:auto}
+ .day-board-dialog .day-board-toolbar .request-entry{min-height:44px;padding-inline:4px}
+ .day-board-content.day-dragging .request-entry,.day-board-content.day-dragging [data-day-review-count]{display:none}
+ .day-board-content.day-dragging [data-day-drop-label]{display:flex}
+ .day-board-card-title [data-day-action=first],.step-line .text-button,.step-source .text-button,.request-entry,.day-more{min-height:44px}
+ .records-heading{flex-wrap:wrap}
+ .step-line .text-button{padding-inline:4px}
+}
+@media(max-width:360px){
+ .day-board-dialog .day-board-toolbar{gap:4px;padding-inline:4px}
+ .day-board-dialog .day-board-toolbar button{font-size:13px;padding-inline:4px}
+ .day-priority-tabs:is(.focus-choices,.step-effort,.review-tabs) button{font-size:13px;white-space:normal}
+}
+.request-attach{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:-10px}
+.request-attach button{min-height:42px;color:var(--green)}
+.record-card-meta [data-tab=requests]{color:var(--green);font-size:13px;padding:5px}

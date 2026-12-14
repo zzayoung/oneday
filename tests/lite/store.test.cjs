@@ -58,3 +58,20 @@ test('partial 1.3 attribute update does not clear sibling attributes',async()=>{
  A.equal(saved['最后期限'],'2026-09-30');
  A.equal(saved['预计时长'],90);
 });
+
+test('request stays a note until accepted and its source, body and attachment survive conversion',async()=>{
+ const x=setup(),body='发图给同事\n![附件](attachment://example.png)';
+ x.D[IDS.notes].push({_id:'req','便签内容':body,'需求来源':'小林','需求回看日':'2026-12-14','来源':'OneDay.Lite/request'});
+ await x.store.read();
+ A.equal(await x.store.convertNote('req',()=>null),null);
+ A.equal(x.D[IDS.tasks].length,0);
+ const task=await x.store.convertNote('req',()=>({priority:'高'}));
+ A.equal(task['任务详情'],body+'\n\n需求来源 · 小林');
+ A.equal(task['需求来源'],'小林');
+ A.equal(task['优先级'],'高');
+ A.equal(task['分配日期'],undefined);
+ A.equal(task['回看安排'],undefined);
+ A.equal(x.D[IDS.notes][0]['便签内容'],body);
+ A.equal((await x.store.convertNote('req'))._id,task._id);
+ A.equal(x.D[IDS.tasks].length,1);
+});

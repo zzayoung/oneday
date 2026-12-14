@@ -50,22 +50,28 @@ function reminderFile(id,title,at){
  }).join('\r\n');
 }
 L.resumeToday=id=>L.assignTaskDay(id,C.localDay(),{moveTimed:true});
-L.openFollowUp=function(id,waiting=false,people){
+L.openFollowUp=function(id,waiting=false,people,sourceNode){
  const task=L.find(id);
  if(!task||C.terminal(task['任务状态']))return;
  const review=C.reviewOf(task),today=C.localDay(),deadline=C.day(task['最后期限']);
- waiting=review?.waiting??waiting;
- const at=review&&!review.due?review.date+'T'+review.clock:C.plusDays(today,1)+'T09:00';
- const names=[...new Set(people??L.taskPeople(task))].slice(0,8);
+ waiting=sourceNode?true:review?.waiting??waiting;
+ const node=sourceNode||(!review&&waiting&&L.stepFor(task)?.node);
+ const when=node?.when?.length===10?node.when+'T09:00':node?.when;
+ const future=Date.parse(when)>Date.now();
+ const at=future?when:review&&!review.due?review.date+'T'+review.clock:C.plusDays(today,1)+'T09:00';
+ const contacts=node?.people||[],names=[...new Set([...contacts,...(people??L.taskPeople(task)),task['需求来源']].filter(Boolean))].slice(0,8);
+ const person=contacts.length===1?contacts[0]:review?.person||(!contacts.length&&task['需求来源']);
+ const note=node?.text?.slice(0,240)||review?.note;
  const shortcuts=[['1 小时后',C.toLocal(Date.now()+3600000)],['明早',C.plusDays(today,1)+'T09:00'],['两天后',C.plusDays(today,2)+'T09:00'],['一周后',C.plusDays(today,7)+'T09:00']];
  const button=(key,label)=>'<button type="button" class="button" data-'+key+'>'+label+'</button>';
  L.dialog({title:review?.due?(waiting?'收到回复了吗？':'到时间了，看看这件事'):'下次回看',
   body:'<div class="form-stack follow-form"><strong>'+E(task['任务标题'])+'</strong>'+
+   (node?'<small class="muted">来自画布 · '+E(node.text)+(future?' · 已带入时间点':'')+'</small>':'')+
    (review?'<div class="follow-current">'+E(L.reviewLabel(review))+'<div class="follow-row">'+button('resume','继续今天')+button('finish','完成')+button('clear','取消提醒')+'</div></div>':'')+
    '<div class="day-priority-tabs follow-modes"><button data-wait>等回复</button><button data-later>提醒我</button></div>'+
-   '<div data-person-field><label class="form-label">在等谁？（选填）<input data-person class="input" maxlength="80" placeholder="人名或团队" value="'+E(review?.person)+'"></label>'+
+   '<div data-person-field><label class="form-label">在等谁？（选填）<input data-person class="input" maxlength="80" placeholder="人名或团队" value="'+E(person||'')+'"></label>'+
    (names.length?'<div class="follow-row">'+names.map(name=>'<button class="button" data-name="'+E(name)+'">'+E(name)+'</button>').join('')+'</div>':'')+'</div>'+
-   '<label class="form-label"><span data-note-label></span><input class="input" data-note maxlength="240" value="'+E(review?.note)+'"></label>'+
+   '<label class="form-label"><span data-note-label></span><input class="input" data-note maxlength="240" value="'+E(note)+'"></label>'+
    '<div class="follow-row follow-quick">'+shortcuts.map(([label,value])=>'<button class="button" data-shortcut="'+value+'">'+label+'</button>').join('')+'</div>'+
    '<div class="follow-date"><label class="form-label">回看日期<input class="input" data-date type="date" min="'+today+'" value="'+at.slice(0,10)+'"></label><label class="form-label">提醒时间<input class="input" data-clock type="time" value="'+at.slice(11)+'"></label></div>'+
    '<label class="form-label">截止日（可选，独立保留）<input class="input" data-deadline type="date" value="'+E(deadline)+'"></label><small class="danger-text" data-risk></small>'+
@@ -115,42 +121,59 @@ function reminders(tasks=L.tasks()){
  }
  return rows.sort((a,b)=>a.sort-b.sort);
 }
-L.reviewCounts=tasks=>{
- const entries=reminders(tasks);
- return {total:entries.length,due:entries.filter(row=>row.due).length};
+L.reviewCounts=(tasks,includeRequests)=>{
+ const entries=reminders(tasks),requests=includeRequests?L.dueRequests().length:0;
+ return {total:entries.length+requests,due:entries.filter(row=>row.due).length+requests};
 };
 function reviewCard({task,r,deadline,urgent}){
  const id=E(C.id(task)),button=(key,label)=>'<button class="button" data-ref="'+key+'" data-id="'+id+'">'+label+'</button>';
  return '<article class="review-card"><button class="day-board-name" data-ref="open" data-id="'+id+'">'+E(task['任务标题'])+'</button>'+
   (r?'<small>'+E(L.reviewLabel(r))+'</small>'+(r.note?'<p>'+E(r.note)+'</p>':''):'')+
   (deadline?'<small class="'+(urgent?'danger-text':'muted')+'">截止 '+E(deadline)+'</small>':'')+
-  '<div class="follow-row">'+button('resume',r?.waiting?'收到，继续今天':'继续今天')+button('change',r?.due?(r.waiting?'再等等':'稍后提醒'):r?'调整提醒':'提醒我')+button('done','完成')+'</div></article>';
+  '<div class="follow-row">'+button('resume',r?.waiting?'收到，继续今天':'继续今天')+button('change',r?.due?(r.waiting?'再等等':'稍后提醒'):r?'调整提醒':'提醒我')+button('done','完成')+(r?.waiting&&r.due?button('end','结束未完成'):'')+'</div></article>';
 }
 L.handleReviewClick=(b,open)=>{
  const {ref,id}=b.dataset;
  if(ref==='open')return open(id);
  if(ref==='change')return L.openFollowUp(id);
  if(ref==='resume')return L.run(async()=>{if(await L.resumeToday(id))L.toast('已回到今天');},b);
+ if(ref==='end')return L.run(async()=>{
+  if(await L.confirm('结束未完成','保留已有推进和安排历史，不计入完成。','确认结束'))await L.changeStatus(id,C.STATUS[4]);
+ },b);
  if(ref==='done')return L.run(()=>L.changeStatus(id,'完成'),b);
 };
-L.dayReviews=(tasks,date)=>{
+L.dayReviews=(tasks,date,includeRequests)=>{
  const today=C.localDay();
  if(date<today)return '';
  const rows=reminders(tasks).filter(row=>date===today?row.due:row.r?.date===date||row.deadline===date);
- if(!rows.length)return '';
- return '<section class="day-board-lane review-lane"><h3>'+(date===today?'该回看了':'回看与截止')+' <span class="count">'+rows.length+'</span></h3>'+
-  rows.slice(0,2).map(reviewCard).join('')+(rows.length>2?'<button class="button" data-act="reviews">查看全部回看</button>':'')+'</section>';
+ const requests=includeRequests&&date===today?L.dueRequests():[],count=rows.length+requests.length;
+ if(!count)return '';
+ return '<section class="day-board-lane review-lane"><h3>'+(date===today?'该回看了':'回看与截止')+' <span class="count">'+count+'</span></h3>'+
+  rows.slice(0,2).map(reviewCard).join('')+requests.slice(0,Math.max(0,2-rows.length)).map(L.requestCard).join('')+(count>2?'<button class="button" data-act="reviews">查看全部回看</button>':'')+'</section>';
 };
-L.openReviews=function(){
+L.openReviews=function(tab='due'){
  let unsub;
- L.dialog({title:'回看',body:'<div data-reviews></div>',footer:'<button class="button primary" data-close>知道了</button>',
+ L.dialog({title:'回看',body:'<div class="day-priority-tabs review-tabs" data-review-tabs></div><div data-reviews></div>',footer:'<button class="button" data-act="request">＋ 记需求</button><button class="button primary" data-close>知道了</button>',
   onMount:d=>{
    const paint=()=>{
     const rows=reminders(),groups=[rows.filter(x=>x.due),rows.filter(x=>!x.due&&x.r?.waiting),rows.filter(x=>!x.due&&!x.r?.waiting)];
-    d.q('[data-reviews]').innerHTML=rows.length?groups.map((list,i)=>list.length?'<section><h3>'+['该回看了','等回复','稍后提醒与截止'][i]+' <span class="count">'+list.length+'</span></h3>'+list.map(reviewCard).join('')+'</section>':'').join(''):'<p class="hint">没有待回看的事。在当天或任务里点“等回复”或“提醒我”，到时这里会提醒你。</p>';
+    const requests=L.pendingRequests(),due=L.dueRequests(),weekly=L.weeklyItems(requests);
+    const tabs=[['due','回看',groups[0].length+due.length],['requests','需求',requests.length],['weekly','周回顾',weekly.count]];
+    d.q('[data-review-tabs]').innerHTML=tabs.map(([key,label,count])=>'<button data-review-tab="'+key+'" aria-pressed="'+(tab===key)+'">'+label+(count?' '+count:'')+'</button>').join('');
+    const panel=d.q('[data-reviews]');
+    if(tab==='weekly'){panel.innerHTML=L.weeklyPanel(weekly);return;}
+    if(tab==='requests'){panel.innerHTML=requests.map(L.requestCard).join('')||'<p class="hint">没有待决定的需求。先记下原话，确认接下后再转成任务。</p>';return;}
+    const dueSection=due.length?'<section><h3>待确认的需求</h3>'+due.map(L.requestCard).join('')+'</section>':'';
+    panel.innerHTML=dueSection+(rows.length?groups.map((list,i)=>list.length?'<section><h3>'+['该回看了','等回复','稍后提醒与截止'][i]+' <span class="count">'+list.length+'</span></h3>'+list.map(reviewCard).join('')+'</section>':'').join(''):due.length?'':'<p class="hint">没有待回看的事。在当天或任务里点“等回复”或“提醒我”，到时这里会提醒你。</p>');
    };
    d.on('[data-close]','click',()=>d.close());
+   d.on('[data-review-tabs]','click',e=>{
+    const choice=e.target.closest('[data-review-tab]');
+    if(choice){tab=choice.dataset.reviewTab;paint();d.q('.dialog-body').scrollTop=0;}
+   });
    d.on('[data-reviews]','click',e=>{
+    const request=e.target.closest('[data-request-action]');
+    if(request)return L.handleRequest(request);
     const b=e.target.closest('[data-ref]');
     if(b)L.handleReviewClick(b,id=>L.openTask(id));
    });
@@ -167,19 +190,24 @@ L.paintReviews=function(){
   plus.insertAdjacentHTML('afterend','<button data-act="reviews">'+icon('timer')+'<span>回看</span><b hidden></b></button>');
  }
  const rows=reminders(),due=rows.filter(row=>row.due),badge=nav.querySelector('[data-act="reviews"] b');
- badge.hidden=!due.length;badge.textContent=due.length;
+ const requests=L.dueRequests(),total=due.length+requests.length,weekend=[0,6].includes(new Date().getDay());
+ const weekly=weekend?L.weeklyItems().count:0;
+ badge.parentElement.dataset.tab=!total&&weekly?'weekly':'due';
+ badge.hidden=!total&&!weekly;badge.textContent=total||(weekly?'周':'');
  nextCheck=Infinity;
  for(const {r} of rows)if(r&&!r.due)nextCheck=Math.min(nextCheck,r.time);
- if(document.visibilityState!=='visible'||!due.length||L.store.state.pending)return;
+ if(document.visibilityState!=='visible'||(!total&&!weekly)||L.store.state.pending)return;
  // Per-device acknowledgement silences repeated prompts, never the visible queue.
  const seen=L.read('review-seen',[]),keys=due.flatMap(({task,r,urgent,deadline})=>{
   const id=C.id(task);
   return [...(r?.due?[id+'@'+r.time]:[]),...(urgent?[id+'#'+deadline]:[])];
  });
+ keys.push(...requests.map(n=>C.id(n)+'@'+C.day(n['需求回看日'])));
+ if(weekly)keys.push('week@'+C.weekDays(C.localDay())[0]);
  if(keys.every(k=>seen.includes(k)))return;
  L.save('review-seen',keys);
- const text=due.length===1&&due[0].r?.due&&due[0].r.waiting?'收到回复了吗？':due.length+' 件事该回看了';
- L.toast(text,{label:'查看',run:()=>{if(!L.refreshReviews)L.openReviews();}});
+ const text=!total?'周回顾 · '+weekly+' 件事待决定':total===1&&due[0]?.r?.due&&due[0].r.waiting?'收到回复了吗？':total+' 件事该回看了';
+ L.toast(text,{label:'查看',run:()=>{if(!L.refreshReviews)L.openReviews(total?'due':'weekly');}});
 };
 L.checkReviewTime=function(force=false){
  if(!force&&Date.now()<nextCheck)return;
