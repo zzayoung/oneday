@@ -189,7 +189,14 @@
 .day-board-picker h3,.day-board-lane h3{font-size:15px}
 .day-priority-tabs .count,.day-board-lane h3 .count{font-size:12px}
 .day-backlog-card:first-child{margin-top:0}
-.day-board-dialog .dialog-footer [data-day-events]{min-height:44px}
+.day-board-dialog .dialog-header h2{flex:1;min-width:0}
+.day-board-dialog .day-events-button{display:inline-flex;align-items:center;gap:5px;color:var(--green);font-weight:600;font-size:14px;min-height:44px;white-space:nowrap;padding:0 8px}
+@media(min-width:641px){.day-board-dialog .dialog-footer{display:none}}
+@media(max-width:365px){
+ .day-board-dialog .dialog-header{gap:2px;padding-inline:10px 5px}
+ .day-board-dialog .dialog-header h2{font-size:15px}
+ .day-board-dialog .day-events-button{font-size:13px;padding:0 5px}
+}
 @media(pointer:coarse){
  .calendar-water-legend .calendar-tilt-button{display:inline-flex;min-height:44px;font-size:13px}
 }

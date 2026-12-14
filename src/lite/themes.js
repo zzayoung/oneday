@@ -1,11 +1,11 @@
 /* OneDay Lite 1.3 visual themes + occasional calendar reflection. */
 (function(root){'use strict';
 const THEMES={
- 'glass-day':{name:'晨光玻璃',color:'#eef5f2',reflection:true},
- paper:{name:'原纸',color:'#f5efe5',reflection:false},
- night:{name:'夜色',color:'#111916',reflection:true},
- 'color-block':{name:'彩块',color:'#f7f3ea',reflection:true},
- minimal:{name:'极简',color:'#f7f8f5',reflection:false},
+ 'glass-day':{name:'晨光玻璃',color:'#eef5f2',reflection:true,palette:['#eef5f2','#fff','#296d55']},
+ paper:{name:'原纸',color:'#f5efe5',reflection:false,palette:['#f5efe5','#fffcf8','#80543a']},
+ night:{name:'夜色',color:'#111916',reflection:true,palette:['#111916','#202f29','#9cd6b8']},
+ 'color-block':{name:'彩块',color:'#f7f3ea',reflection:true,palette:['#f7f3ea','#fff','#345492']},
+ minimal:{name:'极简',color:'#f7f8f5',reflection:false,palette:['#f7f8f5','#fff','#3a433d']},
  'warm-paper':{name:'暖纸',color:'#f4efe6',reflection:false,description:'奶油纸面 · 焦糖笔触',palette:['#f4efe6','#fffdf7','#86603d']},
  'mist-blue':{name:'雾蓝',color:'#edf2fa',reflection:false,description:'清透蓝灰 · 从容留白',palette:['#edf2fa','#ffffff','#4365a4']},
  pine:{name:'松间',color:'#edf3ee',reflection:false,description:'柔和叶绿 · 自然呼吸',palette:['#edf3ee','#fbfdf9','#356b57']},

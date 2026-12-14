@@ -286,3 +286,103 @@ test('removing several inserted nodes joins the chain without adding a duplicate
  D.removeNodes(doc,[third.id]);
  A.deepEqual(doc.edges,[reverse]);
 });
+
+test('rounded nodes keep circular corners across aspect ratios and SVG exports',()=>{
+ const doc=D.create(),node=doc.nodes[0];
+ for(const [width,height] of [[176,62],[560,60],[100,360]]){
+  Object.assign(node,{shape:'rounded',width,height});
+  const expected='width="'+width+'" height="'+height+'" rx="16" ry="16"';
+  A.ok(D.nodeShape(node).includes(expected));
+  A.ok(D.svg(doc).includes(expected));
+ }
+ A.match(D.nodeShape({...node,shape:'rect'}),/rx="0" ry="0"/);
+});
+
+function assertClearPath(points,nodes){
+ for(const [i,p] of points.slice(1).entries()){
+  const q=points[i];
+  A.ok(p.x===q.x||p.y===q.y,'all segments are orthogonal');
+  for(const n of nodes){
+   const crosses=Math.max(p.x,q.x)>n.x&&Math.min(p.x,q.x)<n.x+n.width&&
+    Math.max(p.y,q.y)>n.y&&Math.min(p.y,q.y)<n.y+n.height;
+   A.ok(!crosses,'path '+JSON.stringify(points)+' enters '+n.text);
+  }
+ }
+}
+
+test('automatic ports use the open gap even when wide nodes are offset',()=>{
+ const doc={nodes:[],edges:[]},a=D.addNode(doc,{x:0,y:0}),b=D.addNode(doc,{x:154,y:100});
+ const edge=D.connect(doc,a.id,b.id);
+ const g=D.geometry(doc,edge);
+ A.equal(g.start.y,a.height);A.equal(g.end.y,b.y);
+ A.equal(g.points.length,4);assertClearPath(g.points,doc.nodes);
+ b.x=0;
+ A.equal(D.geometry(doc,edge).points.length,2);
+});
+
+test('orthogonal routing clears obstacles, both hosts and tight turns for every fixed side pair',()=>{
+ const doc={nodes:[],edges:[]};
+ const [a,b]=[[0,0],[580,0],[270,0],[235,-108],[295,108],[-34,126],[585,-123]].map(([x,y],i)=>D.addNode(doc,{text:String(i),x,y}));
+ const edge=D.connect(doc,a.id,b.id,{pattern:'dash',label:'检查'});
+ const ports=['top','right','bottom','left'];
+ for(const fromPort of ports)for(const toPort of ports){
+  Object.assign(edge,{fromPort,toPort});
+  const original=clone(edge),g=D.geometry(doc,edge);
+  assertClearPath(g.points,doc.nodes);
+  A.deepEqual(edge,original);
+  A.deepEqual(g,D.geometry(doc,edge));
+  A.ok(D.svg(doc).includes(g.d));
+ }
+});
+
+test('split and merge ports are ordered by position and obstacle routes update after moving a node',()=>{
+ const doc={nodes:[],edges:[]};
+ const [start,end,...branches]=[[0,0],[700,0],[325,135],[325,0],[325,-135]].map(([x,y],i)=>D.addNode(doc,{x,y,text:String(i)}));
+ const inputs=[],outputs=[];
+ for(const node of branches){
+  inputs.push(D.connect(doc,start.id,node.id));outputs.push(D.connect(doc,node.id,end.id));
+ }
+ const routes=D.routingContext(doc);
+ for(const edges of [inputs,outputs]){
+  const points=edges.map(e=>D.geometry(doc,e,routes)[edges===inputs?'start':'end'].y);
+  A.ok(points[2]<points[1]&&points[1]<points[0]);
+ }
+ for(const edge of doc.edges)assertClearPath(D.geometry(doc,edge,routes).points,doc.nodes);
+ doc.edges=[];
+ const bypass=D.connect(doc,start.id,end.id);
+ const path=D.geometry(doc,bypass).points;
+ A.ok(path.length>2);assertClearPath(path,doc.nodes);
+ branches[1].y=250;
+ A.equal(D.geometry(doc,bypass).points.length,2);
+});
+
+test('dropping in a narrow empty gap clears the entire node footprint without moving its neighbours',()=>{
+ const doc={nodes:[],edges:[]},source=D.addNode(doc,{x:0,y:0}),block=D.addNode(doc,{x:298,y:0});
+ const before=clone(doc.nodes);
+ const node=D.connectAtDrop(doc,{...source,port:'right',edgeKind:'flow'},{x:260,y:32},{nodeKind:'topic'});
+ A.deepEqual(doc.nodes.slice(0,2),before);
+ A.ok(node.x>block.x+block.width);
+ assertClearPath(D.geometry(doc,doc.edges[0]).points,doc.nodes);
+});
+
+test('a long dashed link bypasses a fork on the outside instead of crossing the join',()=>{
+ const doc={nodes:[],edges:[]};
+ const [a,b,c,d,e]=[[0,0],[-124,140],[124,140],[0,280],[0,420]].map(([x,y])=>D.addNode(doc,{x,y}));
+ for(const [from,to] of [[a,b],[a,c],[b,d],[c,d],[d,e]])D.connect(doc,from.id,to.id,{fromPort:'bottom',toPort:'top'});
+ const note=D.connect(doc,a.id,e.id,{fromPort:'bottom',toPort:'top',pattern:'dash',label:'同步准备'});
+ const {points}=D.geometry(doc,note);
+ assertClearPath(points,doc.nodes);
+ A.ok(points.some(p=>p.x<b.x||p.x>c.x+c.width));
+ A.ok(points[0].x<D.geometry(doc,doc.edges[0]).start.x);
+ A.equal(note.pattern,'dash');
+});
+
+test('SVG keeps a two-line title and escapes the visible contact and date',()=>{
+ const doc=D.create(),[root,child]=doc.nodes;
+ root.text='核实合同附件与签字页';
+ Object.assign(child,{height:112,people:['甲&乙'],when:'2026-12-16T10:30'});
+ const svg=D.svg(doc);
+ A.doesNotMatch(svg,/…/);
+ A.match(svg,/甲&amp;乙/);
+ A.match(svg,/2026-12-16 10:30/);
+});

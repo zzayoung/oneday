@@ -47,10 +47,10 @@ test('preview contains representative rendered blocks and does not write task co
  A.match(html,/段前留白/);A.match(html,/段后留白/);A.equal(x.writes.length,0);
 });
 
-test('a theme preview selects the real persisted theme and keeps the select control in sync',()=>{
+test('a theme preview selects the real persisted theme and marks just the selected tile',()=>{
  const x=setup();x.L.mountAppearanceSettings(x.dialog);
  x.emit('[data-appearance-theme="deep-sea"]','click');
- A.deepEqual(x.themeChanges,['deep-sea']);A.equal(x.node('#themeSelect').value,'deep-sea');
+ A.deepEqual(x.themeChanges,['deep-sea']);A.equal(x.node('theme-deep-sea')['aria-pressed'],'true');A.equal(x.node('theme-warm-paper')['aria-pressed'],'false');
 });
 
 test('new theme IDs and old saved aliases resolve to supported palettes and meta colors',()=>{

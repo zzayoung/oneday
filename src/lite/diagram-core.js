@@ -261,6 +261,15 @@ function connectAtDrop(doc,source,position,options){
  if(toPort==='right')node.x=Math.min(node.x,source.x-node.width-24);
  if(toPort==='top')node.y=Math.max(node.y,source.y+source.height+24);
  if(toPort==='bottom')node.y=Math.min(node.y,source.y-node.height-24);
+ // A free drop point does not mean the entire new block fits there.
+ const verticalEntry=toPort==='top'||toPort==='bottom',axis=verticalEntry?'y':'x';
+ const span=verticalEntry?'height':'width',direction=toPort==='top'||toPort==='left'?1:-1;
+ const blocks=doc.nodes.filter(n=>n!==node&&n.kind!=='group');
+ for(;;){
+  const hit=blocks.find(n=>node.x<n.x+n.width+16&&node.x+node.width+16>n.x&&node.y<n.y+n.height+16&&node.y+node.height+16>n.y);
+  if(!hit)break;
+  node[axis]=direction>0?hit[axis]+hit[span]+36:hit[axis]-node[span]-36;
+ }
  connect(doc,source.id,node.id,{kind:source.edgeKind,fromPort:port,toPort,pattern:source.pattern});
  return node;
 }
@@ -344,14 +353,164 @@ function create(kind='mindmap',title){
  return layout(doc);
 }
 
-function geometry(doc,edge){
- const a=doc.nodes.find(n=>n.id===edge.from),b=doc.nodes.find(n=>n.id===edge.to),dx=b.x+b.width/2-a.x-a.width/2,dy=b.y+b.height/2-a.y-a.height/2;
- const horizontal=Math.abs(dx)>Math.abs(dy);
- const self=edge.from===edge.to;
- const from=edge.fromPort==='auto'?(self?'right':horizontal?(dx>=0?'right':'left'):(dy>=0?'bottom':'top')):edge.fromPort;
- const to=edge.toPort==='auto'?(self?'top':horizontal?(dx>=0?'left':'right'):(dy>=0?'top':'bottom')):edge.toPort;
- const vector={left:{x:-1,y:0},right:{x:1,y:0},top:{x:0,y:-1},bottom:{x:0,y:1}},u=vector[from],v=vector[to];
- const start={x:a.x+a.width/2+u.x*a.width/2,y:a.y+a.height/2+u.y*a.height/2},end={x:b.x+b.width/2+v.x*b.width/2,y:b.y+b.height/2+v.y*b.height/2};
+const vectors={left:{x:-1,y:0},right:{x:1,y:0},top:{x:0,y:-1},bottom:{x:0,y:1}};
+const shift=(p,v,d)=>({x:p.x+v.x*d,y:p.y+v.y*d});
+const distance=(a,b)=>Math.abs(a.x-b.x)+Math.abs(a.y-b.y);
+function portsFor(a,b,edge){
+ const dx=b.x+b.width/2-a.x-a.width/2,dy=b.y+b.height/2-a.y-a.height/2;
+ const gapX=Math.abs(dx)-(a.width+b.width)/2,gapY=Math.abs(dy)-(a.height+b.height)/2;
+ const horizontal=gapX<0&&gapY>=0?false:gapY<0&&gapX>=0?true:Math.abs(dx)>Math.abs(dy);
+ const from=a===b?'right':horizontal?(dx>=0?'right':'left'):(dy>=0?'bottom':'top');
+ const to=a===b?'top':horizontal?(dx>=0?'left':'right'):(dy>=0?'top':'bottom');
+ return {from:edge.fromPort==='auto'?from:edge.fromPort,to:edge.toPort==='auto'?to:edge.toPort};
+}
+
+// Keep long links out of the middle of a fork. Reserve a side lane only
+// when intervening blocks cover the central path between aligned nodes.
+function bypassLane(graph,a,b,sides,edge){
+ const v=vectors[sides.from],w=vectors[sides.to];
+ if(v.x!==-w.x||v.y!==-w.y||lineStyle(edge).route!=='elbow')return;
+ const along=v.x?'x':'y',depth=v.x?'width':'height',across=v.x?'y':'x',size=v.x?'height':'width';
+ const center=a[across]+a[size]/2;
+ if(Math.abs(center-b[across]-b[size]/2)>16)return;
+ const [first,last]=v[along]>0?[a,b]:[b,a];
+ const low=first[along]+first[depth],high=last[along];
+ if(high-low<96)return;
+ const between=graph.nodes.filter(n=>n.kind!=='group'&&n[along]>=low+32&&n[along]+n[depth]<=high-32);
+ if(!between.some(n=>n[across]<=center&&n[across]+n[size]>=center))return;
+ const neighbors=between.filter(n=>n[across]<center+a[size]+48&&n[across]+n[size]>center-a[size]-48);
+ const offset=across==='x'?Math.max(32,Math.min(90,(edge.label||'').length*7+14)):30;
+ const left=Math.min(...neighbors.map(n=>n[across]))-offset,right=Math.max(...neighbors.map(n=>n[across]+n[size]))+offset;
+ return center-left<=right-center?left:right;
+}
+
+// Space neighbouring connections on the flat part of a side, in diagram order.
+function routingContext(graph){
+ const nodes=new Map(graph.nodes.map(n=>[n.id,n])),ends=new Map(),groups=new Map();
+ for(const edge of graph.edges){
+  const a=nodes.get(edge.from),b=nodes.get(edge.to),sides=portsFor(a,b,edge);
+  const pair={lane:bypassLane(graph,a,b,sides,edge)};
+  for(const key of ['from','to']){
+   const n=nodes.get(edge[key]),other=n===a?b:a,side=sides[key],v=vectors[side];
+   const point={x:n.x+(1+v.x)*n.width/2,y:n.y+(1+v.y)*n.height/2};
+   pair[key]={point,side};
+   if(a===b||n.shape==='diamond'||n.shape==='ellipse')continue;
+   const id=n.id+':'+side,axis=v.x?'y':'x',size=v.x?'height':'width';
+   if(!groups.has(id))groups.set(id,{axis,span:Math.max(0,n[size]-36),items:[]});
+   groups.get(id).items.push({point,center:pair.lane??other[axis]+other[size]/2});
+  }
+  ends.set(edge,pair);
+ }
+ for(const {axis,span,items} of groups.values()){
+  if(items.length<2)continue;
+  items.sort((a,b)=>a.center-b.center);
+  const aligned=items.findIndex(item=>Math.abs(item.center-item.point[axis])<1);
+  const middle=aligned<0?(items.length-1)/2:aligned;
+  const step=Math.min(axis==='x'?24:16,span/2/Math.max(middle,items.length-1-middle));
+  items.forEach(({point},i)=>point[axis]+=(i-middle)*step);
+ }
+ return {nodes,ends};
+}
+function crosses(p,q,box){
+ return Math.max(p.x,q.x)>box.left&&Math.min(p.x,q.x)<box.right&&
+        Math.max(p.y,q.y)>box.top&&Math.min(p.y,q.y)<box.bottom;
+}
+function compact(points){
+ const path=[];
+ for(const p of points){
+  const last=path.at(-1),prev=path.at(-2);
+  if(last&&distance(p,last)<.001)continue;
+  if(prev&&((prev.x===last.x&&last.x===p.x)||(prev.y===last.y&&last.y===p.y)))path.pop();
+  path.push(p);
+ }
+ return path;
+}
+
+// Only blocked connectors pay for a search. Grid lanes follow obstacle margins.
+// Include the incoming axis in each state so a shorter zigzag does not win.
+function findLane(start,end,u,v,boxes){
+ const sorted=values=>[...new Set(values)].sort((a,b)=>a-b);
+ const xs=sorted([start.x,end.x,...boxes.flatMap(b=>[b.left,b.right])]);
+ const ys=sorted([start.y,end.y,...boxes.flatMap(b=>[b.top,b.bottom])]);
+ const open=[],costs=new Map(),bend=32;
+ function visit(x,y,horizontal,previous){
+  const point={x:xs[x],y:ys[y]},key=(y*xs.length+x)*2+Number(horizontal);
+  let cost=0;
+  if(previous){
+   cost=previous.cost+distance(previous.point,point)+(horizontal===previous.horizontal?0:bend);
+   if(cost>=costs.get(key)||boxes.some(b=>crosses(previous.point,point,b)))return;
+  }
+  const left=distance(point,end);
+  costs.set(key,cost);
+  open.push({x,y,horizontal,point,previous,key,cost,score:cost+left+(!left&&horizontal!==!!v.x?bend:0)});
+ }
+ visit(xs.indexOf(start.x),ys.indexOf(start.y),!!u.x,null);
+ while(open.length){
+  open.sort((a,b)=>b.score-a.score||a.cost-b.cost);
+  const current=open.pop(),{x,y,point}=current;
+  if(costs.get(current.key)!==current.cost)continue;
+  if(!distance(point,end)){
+   const path=[];
+   for(let s=current;s;s=s.previous)path.push(s.point);
+   return path.reverse();
+  }
+  if(x>0)visit(x-1,y,true,current);
+  if(x+1<xs.length)visit(x+1,y,true,current);
+  if(y>0)visit(x,y-1,false,current);
+  if(y+1<ys.length)visit(x,y+1,false,current);
+ }
+}
+function orthogonal(graph,a,b,start,end,u,v,bypass){
+ const along=u.x?'x':'y',across=u.x?'y':'x';
+ const gap=(end[along]-start[along])*u[along];
+ let candidate;
+ if(bypass!==undefined){
+  const p=shift(start,u,20),q=shift(end,v,20);
+  candidate=[start,p,{...p,[across]:bypass},{...q,[across]:bypass},q,end];
+ }else if(u[along]===-v[along]&&gap>0){
+  const mid=(start[along]+end[along])/2;
+  candidate=[start,{...start,[along]:mid},{...end,[along]:mid},end];
+ }else if(u[along]===v[along]&&start[across]!==end[across]){
+  const lane=start[along]+(Math.max(0,gap)+32)*u[along];
+  candidate=[start,{...start,[along]:lane},{...end,[along]:lane},end];
+ }else if(v[across]&&gap>0&&(start[across]-end[across])*v[across]>0){
+  candidate=[start,{...start,[along]:end[along]},end];
+ }
+ const boxes=[];
+ for(const n of graph.nodes){
+  const endpoint=n===a||n===b;
+  if(!endpoint&&n.kind==='group')continue;
+  const pad=endpoint?0:14;
+  boxes.push({left:n.x-pad,right:n.x+n.width+pad,top:n.y-pad,bottom:n.y+n.height+pad,endpoint});
+ }
+ const blocked=(path,box)=>path.some((q,i)=>i&&crosses(path[i-1],q,box));
+ if(candidate&&!boxes.some(box=>!box.endpoint&&blocked(candidate,box)))return compact(candidate);
+ // Grow the search only when the chosen detour encounters another obstacle.
+ for(const padding of [14,2]){
+  const obstacles=boxes.map(box=>{
+   const d=box.endpoint?padding:padding-14;
+   return {left:box.left-d,right:box.right+d,top:box.top-d,bottom:box.bottom+d,endpoint:box.endpoint};
+  });
+  const p=shift(start,u,padding+2),q=shift(end,v,padding+2);
+  const active=obstacles.filter(box=>box.endpoint||blocked(candidate||[p,{x:p.x,y:q.y},q],box));
+  while(true){
+   const path=findLane(p,q,u,v,active);
+   if(!path)break;
+   const full=[start,...path,end];
+   const more=obstacles.filter(box=>!box.endpoint&&blocked(full,box));
+   if(!more.length)return compact(full);
+   if(more.some(box=>active.includes(box)))break;
+   active.push(...more);
+  }
+ }
+ // Overlapping nodes may leave no clearance at the chosen ports.
+ return compact(candidate||[start,{...start,[along]:end[along]},end]);
+}
+function geometry(doc,edge,context){
+ const {nodes,ends}=context||routingContext(doc.edges?.includes(edge)?doc:{...doc,edges:[edge]});
+ const a=nodes.get(edge.from),b=nodes.get(edge.to),self=a===b;
+ const {from:{point:start,side:from},to:{point:end,side:to},lane}=ends.get(edge);
+ const u=vectors[from],v=vectors[to];
  const {route}=lineStyle(edge);
  if(!self&&route==='straight'){
   return {d:`M ${start.x} ${start.y} L ${end.x} ${end.y}`,labelX:(start.x+end.x)/2,labelY:(start.y+end.y)/2,start,end,points:[start,end]};
@@ -360,7 +519,6 @@ function geometry(doc,edge){
   const distance=Math.max(8,Math.hypot(end.x-start.x,end.y-start.y)*0.32),p={x:start.x+u.x*distance,y:start.y+u.y*distance},q={x:end.x+v.x*distance,y:end.y+v.y*distance};
   return{d:`M ${start.x} ${start.y} C ${p.x} ${p.y} ${q.x} ${q.y} ${end.x} ${end.y}`,labelX:(start.x+3*p.x+3*q.x+end.x)/8,labelY:(start.y+3*p.y+3*q.y+end.y)/8,start,end,points:[start,p,q,end]};
  }
- const outStart={x:start.x+u.x*32,y:start.y+u.y*32},outEnd={x:end.x+v.x*32,y:end.y+v.y*32};
  let points;
  if(self){
   const padding=52,sides=['top','right','bottom','left'],aSide=sides.indexOf(from),bSide=sides.indexOf(to),clockwise=(bSide-aSide+4)%4;
@@ -369,43 +527,7 @@ function geometry(doc,edge){
   const direction=clockwise===0||clockwise<=2?1:-1,steps=clockwise===0?4:Math.min(clockwise,4-clockwise);
   for(let i=0;i<steps;i++)points.push(corners[(aSide+(direction===1?i:-i-1)+8)%4]);
   points.push({x:end.x+v.x*padding,y:end.y+v.y*padding},end);
- }else if(u.x&&v.x){
-  if(u.x===-v.x&&(end.x-start.x)*u.x>0){const x=(start.x+end.x)/2;points=[start,{x,y:start.y},{x,y:end.y},end];}
-  else if(u.x===v.x){
-   const lane=doc.nodes.filter(node=>node.y<Math.max(start.y,end.y)&&node.y+node.height>Math.min(start.y,end.y));
-   const x=u.x>0?Math.max(start.x,end.x,...lane.map(node=>node.x+node.width))+44:Math.min(start.x,end.x,...lane.map(node=>node.x))-44;
-   points=[start,{x,y:start.y},{x,y:end.y},end];
-  }
-  else{const y=Math.min(a.y,b.y)-44;points=[start,outStart,{x:outStart.x,y},{x:outEnd.x,y},outEnd,end];}
- }else if(u.y&&v.y){
-  if(u.y===-v.y&&(end.y-start.y)*u.y>0){const y=(start.y+end.y)/2;points=[start,{x:start.x,y},{x:end.x,y},end];}
-  else if(u.y===v.y){
-   const lane=doc.nodes.filter(node=>node.x<Math.max(start.x,end.x)&&node.x+node.width>Math.min(start.x,end.x));
-   const y=u.y>0?Math.max(start.y,end.y,...lane.map(node=>node.y+node.height))+44:Math.min(start.y,end.y,...lane.map(node=>node.y))-44;
-   points=[start,{x:start.x,y},{x:end.x,y},end];
-  }
-  else{const x=Math.max(a.x+a.width,b.x+b.width)+44;points=[start,outStart,{x,y:outStart.y},{x,y:outEnd.y},outEnd,end];}
- }else points=[start,outStart,u.x?{x:outEnd.x,y:outStart.y}:{x:outStart.x,y:outEnd.y},outEnd,end];
- const across=u.y?'x':'y',along=u.y?'y':'x',direction=u[along];
- if(!self&&v[along]===-direction&&(end[along]-start[along])*direction>64){
-  const low=Math.min(start[along],end[along]),high=Math.max(start[along],end[along]);
-  const depth=u.y?'height':'width',breadth=u.y?'width':'height';
-  const between=doc.nodes.filter(node=>node!==a&&node!==b&&node[along]<high&&node[along]+node[depth]>low);
-  const blocked=between.some(node=>points.slice(1).some((q,i)=>{
-   const p=points[i];
-   return Math.min(p[along],q[along])<node[along]+node[depth]+8&&Math.max(p[along],q[along])>node[along]-8
-    &&Math.min(p[across],q[across])<node[across]+node[breadth]+8&&Math.max(p[across],q[across])>node[across]-8;
-  }));
-  if(blocked){
-   const left=Math.min(start[across],end[across],...between.map(node=>node[across]))-28;
-   const right=Math.max(start[across],end[across],...between.map(node=>node[across]+node[breadth]))+28;
-   const lane=start[across]+end[across]<left+right?left:right;
-   const exit=start[along]+22*direction,entry=end[along]-22*direction;
-   points=[start,{[across]:start[across],[along]:exit},{[across]:lane,[along]:exit},
-    {[across]:lane,[along]:entry},{[across]:end[across],[along]:entry},end];
-  }
- }
- points=points.filter((p,i)=>i===0||p.x!==points[i-1].x||p.y!==points[i-1].y);
+ }else points=orthogonal(doc,a,b,start,end,u,v,lane);
  let remaining=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p.x-points[i].x,p.y-points[i].y),0)/2,labelX=start.x,labelY=start.y;
  for(let i=1;i<points.length;i++){const p=points[i-1],q=points[i],length=Math.hypot(q.x-p.x,q.y-p.y);if(remaining<=length){const t=length?remaining/length:0;labelX=p.x+(q.x-p.x)*t;labelY=p.y+(q.y-p.y)*t;break;}remaining-=length;}
  let d='M '+start.x+' '+start.y;
@@ -424,7 +546,8 @@ function bounds(doc,visibleOnly=false){
  const graph=visibleOnly?visible(doc):doc;if(!graph.nodes.length)return{x:0,y:0,width:360,height:240};
  let left=Infinity,top=Infinity,right=-Infinity,bottom=-Infinity;
  for(const n of graph.nodes){left=Math.min(left,n.x);top=Math.min(top,n.y);right=Math.max(right,n.x+n.width);bottom=Math.max(bottom,n.y+n.height);}
- for(const e of graph.edges){const g=geometry(doc,e);for(const p of g.points){left=Math.min(left,p.x);top=Math.min(top,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);}if(e.label){const half=Array.from(e.label).reduce((width,c)=>width+(c.codePointAt(0)>255?14:8),0)/2+10;left=Math.min(left,g.labelX-half);right=Math.max(right,g.labelX+half);top=Math.min(top,g.labelY-14);bottom=Math.max(bottom,g.labelY+14);}}
+ const context=routingContext(graph);
+ for(const e of graph.edges){const g=geometry(graph,e,context);for(const p of g.points){left=Math.min(left,p.x);top=Math.min(top,p.y);right=Math.max(right,p.x);bottom=Math.max(bottom,p.y);}if(e.label){const half=Array.from(e.label).reduce((width,c)=>width+(c.codePointAt(0)>255?14:8),0)/2+10;left=Math.min(left,g.labelX-half);right=Math.max(right,g.labelX+half);top=Math.min(top,g.labelY-14);bottom=Math.max(bottom,g.labelY+14);}}
  for(const brace of summaryBraces(doc,graph)){left=Math.min(left,brace.left);right=Math.max(right,brace.right);top=Math.min(top,brace.top);bottom=Math.max(bottom,brace.bottom);}
  return{x:left,y:top,width:Math.max(1,right-left),height:Math.max(1,bottom-top)};
 }
@@ -434,24 +557,43 @@ function textLines(text,width,fontSize){
  const out=[];for(const paragraph of text.split('\n')){let line='',used=0;for(const c of paragraph){const size=fontSize*(c.codePointAt(0)>255?1:0.57);if(used+size>width&&line){out.push(line);line='';used=0;}line+=c;used+=size;}out.push(line);}return out;
 }
 
+// Work in canvas units so a resize never stretches circular corners into ellipses.
+function nodeShape({shape,x,y,width,height},style=''){
+ const cx=x+width/2,cy=y+height/2;
+ if(shape==='diamond')return '<path d="M '+cx+' '+y+' L '+(x+width)+' '+cy+' L '+cx+' '+(y+height)+' L '+x+' '+cy+' Z"'+style+'/>';
+ if(shape==='ellipse')return '<ellipse cx="'+cx+'" cy="'+cy+'" rx="'+width/2+'" ry="'+height/2+'"'+style+'/>';
+ const radius=shape==='rounded'?Math.min(16,width/2,height/2):0;
+ return '<rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" rx="'+radius+'" ry="'+radius+'"'+style+'/>';
+}
 function svg(doc){
  const area=bounds(doc),padding=32,x=area.x-padding,y=area.y-padding,width=area.width+padding*2,height=area.height+padding*2;
  let output=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x} ${y} ${width} ${height}" width="${width}" height="${height}" role="img" aria-label="${xml(doc.title)}"><title>${xml(doc.title)}</title><rect x="${x}" y="${y}" width="${width}" height="${height}" fill="#ffffff"/>`;
  output+='<defs><marker id="edge-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M1 1L7 4L1 7" fill="none" stroke="#738092" stroke-width="1.5"/></marker></defs>';
- for(const e of doc.edges){const g=geometry(doc,e),style=lineStyle(e);
+ const context=routingContext(doc);
+ for(const e of doc.edges){const g=geometry(doc,e,context),style=lineStyle(e);
   output+=`<path d="${g.d}" fill="none" stroke="#738092" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"${style.pattern==='dash'?' stroke-dasharray="6 5"':''}${style.arrow!=='none'?' marker-end="url(#edge-arrow)"':''}${style.arrow==='both'?' marker-start="url(#edge-arrow)"':''}/>`;
   if(e.label)output+=`<text x="${g.labelX}" y="${g.labelY}" text-anchor="middle" dominant-baseline="central" font-family="system-ui,sans-serif" font-size="14" fill="#354153" stroke="#ffffff" stroke-width="6" paint-order="stroke">${xml(e.label)}</text>`;
  }
  for(const brace of summaryBraces(doc))output+='<path d="'+brace.d+'" fill="none" stroke="#9780bc" stroke-width="2.5" stroke-linecap="round"/>';
  for(const n of doc.nodes){const color=palette[n.color],cx=n.x+n.width/2,cy=n.y+n.height/2;const taskLabel=n.kind==='task'?(n.taskMissing?(n.taskTrashed?'任务已在回收站':'任务已移除'):n.taskStatus==='收集（未开始）'?'待办':n.taskStatus||''):'';output+=`<g><title>${xml(n.text)}${taskLabel?' · '+xml(taskLabel):''}</title>`;
-  if(n.shape==='diamond')output+=`<path d="M ${cx} ${n.y} L ${n.x+n.width} ${cy} L ${cx} ${n.y+n.height} L ${n.x} ${cy} Z"`;
-  else if(n.shape==='ellipse')output+=`<ellipse cx="${cx}" cy="${cy}" rx="${n.width/2}" ry="${n.height/2}"`;
-  else output+=`<rect x="${n.x}" y="${n.y}" width="${n.width}" height="${n.height}" rx="${n.shape==='rounded'?12:3}"`;
-  output+=` fill="${color.fill}" stroke="${color.stroke}" stroke-width="1.6"${n.kind==='group'?' stroke-dasharray="7 5"':''}/>`;
-  const availableWidth=Math.max(16,n.shape==='diamond'?n.width*0.65:n.width-28),availableHeight=Math.max(22,(n.shape==='diamond'?n.height*0.55:n.height-24)-(taskLabel?22:0)),lines=textLines(n.text,availableWidth,16),limit=Math.max(1,Math.floor(availableHeight/22)),shown=lines.slice(0,limit);
+  output+=nodeShape(n,' fill="'+color.fill+'" stroke="'+color.stroke+'" stroke-width="1.6"'+(n.kind==='group'?' stroke-dasharray="7 5"':''));
+  const availableWidth=Math.max(16,n.shape==='diamond'?n.width*0.65:n.width-24);
+  const availableHeight=n.shape==='diamond'?n.height*.55:n.height-16;
+  const annotations=[n.people?.join('、'),n.when?.replace('T',' ')||n.whenText].filter(Boolean).slice(0,Math.max(0,Math.floor((availableHeight-22-(taskLabel?22:0))/18)));
+  const extra=(taskLabel?22:0)+annotations.length*18;
+  const lines=textLines(n.text,availableWidth,16),limit=Math.max(1,Math.floor((availableHeight-extra)/22)),shown=lines.slice(0,limit);
   if(lines.length>limit)shown[limit-1]=shown[limit-1].slice(0,-1)+'…';
+  else if(lines.length===2&&/^[\u3400-\u9fff]+$/.test(n.text)){
+   const half=Math.ceil(n.text.length/2);
+   shown[0]=n.text.slice(0,half);shown[1]=n.text.slice(half);
+  }
   output+=`<text x="${cx}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="16" font-weight="500" fill="${color.text}">`;
-  shown.forEach((line,i)=>{output+=`<tspan x="${cx}" y="${cy-(taskLabel?11:0)-(shown.length-1)*11+i*22+5}">${xml(line||' ')}</tspan>`;});output+='</text>';
+  shown.forEach((line,i)=>{output+=`<tspan x="${cx}" y="${cy-extra/2-(shown.length-1)*11+i*22+5}">${xml(line||' ')}</tspan>`;});output+='</text>';
+  annotations.forEach((text,i)=>{
+   const parts=textLines(text,availableWidth,13),label=parts.length>1?parts[0].slice(0,-1)+'…':parts[0];
+   const y=cy-extra/2+shown.length*11+i*18+14;
+   output+='<text x="'+cx+'" y="'+y+'" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="'+color.text+'">'+xml(label)+'</text>';
+  });
   if(taskLabel)output+=`<text x="${cx}" y="${n.y+n.height-12}" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" fill="${n.taskMissing?'#9b4b49':color.text}">${xml(taskLabel)}</text>`;
   output+='</g>';
  }
@@ -459,5 +601,5 @@ function svg(doc){
 }
 
 const outline=doc=>[doc.title,...doc.nodes.map(n=>n.text+(n.kind==='task'?(n.taskMissing?' · '+(n.taskTrashed?'任务已在回收站':'任务已移除'):n.taskStatus?' · '+(n.taskStatus==='收集（未开始）'?'待办':n.taskStatus):''):'')),...doc.edges.filter(e=>e.label).map(e=>e.label)].join('\n');
-return{PREFIX,LEGACY_PREFIX,NODE_KINDS,EDGE_KINDS,NODE_LABELS,EDGE_LABELS,LINE_OPTIONS,lineStyle,palette,isDiagram,normalize,decode,encode,uid,create,addNode,connect,edgeBetween,reconnect,insertOnEdge,removeNodes,descendants,visible,layout,bounds,geometry,svg,outline,addSummary,summaryBraces,connectAtDrop};
+return{PREFIX,LEGACY_PREFIX,NODE_KINDS,EDGE_KINDS,NODE_LABELS,EDGE_LABELS,LINE_OPTIONS,lineStyle,palette,isDiagram,normalize,decode,encode,uid,create,addNode,connect,edgeBetween,reconnect,insertOnEdge,removeNodes,descendants,visible,layout,bounds,geometry,routingContext,nodeShape,svg,outline,addSummary,summaryBraces,connectAtDrop};
 });

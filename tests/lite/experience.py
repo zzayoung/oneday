@@ -117,7 +117,8 @@ def _(p):
  p.set_viewport_size({'width':390,'height':844});open_task(p);assert p.locator('#detailDone').is_visible();rect=p.locator('#detailDone').bounding_box();assert rect['y']+rect['height']<=844;assert js(p,'return document.documentElement.scrollWidth<=innerWidth')
 @test('stats-themes-and-download')
 def _(p):
- js(p,'OneDayLite.openStats()');wait(p);assert p.locator('#statsContent').inner_text().strip();assert '小时' in p.inner_text('#statsContent') or '分钟' in p.inner_text('#statsContent');p.keyboard.press('Escape');wait(p);click(p,'[data-act="settings"]');p.select_option('#themeSelect','night');eq(p.locator('html').get_attribute('data-theme'),'night')
+ js(p,'OneDayLite.openStats()');wait(p);assert p.locator('#statsContent').inner_text().strip();assert '小时' in p.inner_text('#statsContent') or '分钟' in p.inner_text('#statsContent');p.keyboard.press('Escape');wait(p);click(p,'[data-act="settings"]');click(p,'[data-appearance-theme="night"]');eq(p.locator('html').get_attribute('data-theme'),'night')
+ click(p,'.settings-backup summary')
  with p.expect_download(timeout=2500) as dl:click(p,'#exportBackup')
  assert dl.value.suggested_filename.endswith('.json')
 # Above compact with statement cannot be on one line with other statements; fixed below by build script.
@@ -140,6 +141,7 @@ def _(p):
 @test('new-task-draft-in-export')
 def _(p):
  p.keyboard.press('/');wait(p);p.fill('#newTaskBody','别丢掉我还没提交的记录\n\n草稿正文');p.keyboard.press('Escape');wait(p);click(p,'[data-act="settings"]')
+ click(p,'.settings-backup summary')
  with p.expect_download(timeout=2500) as dl:click(p,'#exportDrafts')
  data=json.loads(Path(dl.value.path()).read_text());eq(data['drafts']['newtask.root']['title'],'别丢掉我还没提交的记录');eq(data['drafts']['newtask.root']['body'],'别丢掉我还没提交的记录\n\n草稿正文')
 
@@ -461,7 +463,7 @@ def _(p):
  before=p.locator('.month-grid').bounding_box();assert before
  eq(js(p,'return OneDayLiteThemes.ids'),['glass-day','paper','night','color-block','minimal'])
  material_before=p.locator('.day').first.evaluate('e=>getComputedStyle(e).backgroundImage+"|"+getComputedStyle(e).backgroundColor')
- click(p,'[data-act="settings"]');assert p.locator('#themeSelect').is_visible();p.select_option('#themeSelect','color-block');p.wait_for_timeout(120)
+ click(p,'[data-act="settings"]');eq(p.locator('[data-appearance-theme]').count(),9);click(p,'[data-appearance-theme="color-block"]');p.wait_for_timeout(120)
  after=p.locator('.month-grid').bounding_box();assert after
  assert abs(before['width']-after['width'])<1
  eq(p.locator('html').get_attribute('data-theme'),'color-block')
@@ -472,7 +474,7 @@ def _(p):
 @test('calendar-marker-settings-writes-personal-leave-label')
 def _(p):
  ds=js(p,'return OneDayLite.C.localDay()')
- click(p,'[data-act="settings"]');p.fill('#calendarMarkDate',ds);p.select_option('#calendarMarkType','请假');p.fill('#calendarMarkTitle','年假');click(p,'#calendarMarkSave');p.wait_for_timeout(220)
+ click(p,'[data-act="settings"]');click(p,'.settings-calendar-marker summary');p.fill('#calendarMarkDate',ds);p.select_option('#calendarMarkType','请假');p.fill('#calendarMarkTitle','年假');click(p,'#calendarMarkSave');p.wait_for_timeout(220)
  eq(js(p,f'return OneDayLite.store.data.cal.find(r=>OneDayLite.C.day(r["标记日期"])==="{ds}")?.["标记类型"]'),'请假')
  cell=p.locator(f'.day[data-date="{ds}"]');assert cell.is_visible();assert '年假' in cell.inner_text();assert 'leave' in (cell.get_attribute('data-marker-kind') or '')
 
