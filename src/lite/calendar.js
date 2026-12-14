@@ -68,14 +68,15 @@
    L.loadCalendarWeather?.(days[0]);
    if(days.at(-1).slice(0,7)!==days[0].slice(0,7))L.loadCalendarWeather?.(ds);
    if(days.at(-1).slice(0,7)!==ds.slice(0,7))L.loadCalendarWeather?.(days.at(-1));
+   const reviews=new Set(rows.map(t=>C.reviewOf(t)?.date).filter(Boolean));
    const cells=days.map((date,index)=>{const start=new Date(date+'T00:00:00').getTime(),end=new Date(C.plusDays(date,1)+'T00:00:00').getTime(),sum=C.summary(L.tasks(),L.store.data.logs,Date.now(),[start,end]),ms=sum.unique,pct=Math.max(0,Math.min(100,ms/(8*60*60*1000)*100)),timed=new Set(sum.rows.map(row=>C.id(row.task)));
     const dayTasks=rows.filter(t=>planning?C.dayLane(t,date,today,timed.has(C.id(t))):C.onDay(t,date)),count=dayTasks.length;
     const personal=dayTasks.filter(t=>t['任务归属']==='个人').length,work=dayTasks.filter(t=>t['任务归属']==='工作').length,unknown=count-personal-work;
     const areaText=[personal+' 项个人',work+' 项工作',unknown&&unknown+' 项未分类'].filter(Boolean).join('，');
-    const amount=ms||!count?pct:Math.min(72,12+count*9);
+    const amount=planning?(count?Math.min(72,12+count*9):0):pct;
     const colorStop=number=>number===0?'0%':number===count?'100%':(12.12+number/count*75.76).toFixed(2)+'%';
     const thisWeek=Math.floor(index/7)===currentWeek,weekStart=thisWeek&&index%7===0,weather=L.dayWeather?.(date)?.label,events=(L.userDayEvents?.(date)||[]).map(row=>row['标记标题']),eventNames=events.join('、');
-    const user=C.calendarLabel(date,L.store.data.cal),official=holiday(date),label=user.kind!=='none'&&user.kind!=='weekend'?user:official||user,term=solarTerm(date),moon=lunar(date),details=[thisWeek?'本周':'',label.text,term,moon,weather,eventNames].filter(Boolean).join(' · '),classes=['day','marker-'+label.kind,date.slice(0,7)!==ds.slice(0,7)?'other':'',date===ds?'selected':'',date===today?'today':'',date<today?'past':date>today?'future':'',thisWeek?'current-week':''].filter(Boolean).join(' ');
+    const user=C.calendarLabel(date,L.store.data.cal),official=holiday(date),label=user.kind!=='none'&&user.kind!=='weekend'?user:official||user,term=solarTerm(date),moon=lunar(date),details=[reviews.has(date)?'有回看提醒':'',thisWeek?'本周':'',label.text,term,moon,weather,eventNames].filter(Boolean).join(' · '),classes=['day',reviews.has(date)?'has-review':'','marker-'+label.kind,date.slice(0,7)!==ds.slice(0,7)?'other':'',date===ds?'selected':'',date===today?'today':'',date<today?'past':date>today?'future':'',thisWeek?'current-week':''].filter(Boolean).join(' ');
     return '<div class="'+classes+'" role="gridcell" tabindex="0" data-act="day" data-date="'+date+'" data-marker-kind="'+E(label.kind)+'" aria-selected="'+(date===ds)+'" aria-label="'+date+'，'+E(details)+'，'+count+' 项任务'+(count?'，'+areaText:'')+'，执行 '+E(C.duration(ms))+'" style="--water:'+amount.toFixed(1)+'%">'
       +'<div class="day-water-fill" aria-hidden="true" data-exec-ms="'+ms+'"'+(count?' data-task-volume style="--personal-stop:'+colorStop(personal)+';--work-stop:'+colorStop(personal+work)+'"':'')+'></div>'+weatherParticles(weather)+'<div class="day-heading">'
       +(label.kind!=='none'?'<span class="day-marker '+E(label.kind)+'" title="'+E(label.text)+'"><span class="calendar-marker-full">'+E(label.text)+'</span><span class="calendar-marker-compact">'+E(compactMarker(label.kind))+'</span></span>':'')

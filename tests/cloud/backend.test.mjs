@@ -234,6 +234,26 @@ test('mutations reject cross-origin requests and unsafe fields before any write'
   assert.equal((await call(env, '/records/notes')).data.results.length, 0);
 });
 
+test('ending a task atomically clears the reminder, preserving progress and deadline on reopen', async t => {
+  const env = setup(t);
+  for (const [i, status] of ['完成', '结束（未完成）'].entries()) {
+    const id = 'waiting-' + i;
+    await create(env, 'tasks', id, { ...props(), '回看安排': { text: JSON.stringify({ at: '2027-01-01T00:00:00Z', waiting: true }) },
+      '推进日期': { text: '2026-12-10' }, '最后期限': { date: '2027-01-02' } });
+    const transition = (status, expectedVersion) => call(env, '/tasks/' + id + '/status', {
+      method: 'POST', body: { status, expectedVersion, requestId: id + '-' + expectedVersion },
+    });
+    const ended = await transition(status, 1);
+    assert.equal(ended.status, 200);
+    assert.equal(ended.data.task['回看安排'], undefined);
+    const reopened = await transition('收集（未开始）', 2);
+    assert.equal(reopened.status, 200);
+    assert.equal(reopened.data.task['回看安排'], undefined);
+    assert.equal(reopened.data.task['推进日期'], '2026-12-10');
+    assert.equal(reopened.data.task['最后期限'], '2027-01-02');
+  }
+});
+
 test('status transition stores one elapsed log in hours, atomically, with repeat-safe response', async t => {
   const env = setup(t);
   const start = new Date(Date.now() - 2 * 3600000).toISOString();

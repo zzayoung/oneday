@@ -118,6 +118,7 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
   if(typeof db.transitionStatus==='function'){const result=await db.transitionStatus({recordId:tid,status:next,expectedVersion:t._version,...(options.corrected?{endedAt:at}:{}),...(completedDate?{completedDate}:{})});if(!result?.task||!C.id(result.task))throw Error('状态保存未得到云端确认，请刷新核对');if(result.log)local('logs',result.log);return local('tasks',result.task);}
   const ts=new Date(at).toISOString(),end=Date.parse(ts),start=C.stamp(t['状态开始时间']);if(end>Date.now()+60000)throw Error('状态时间不能在未来');if(Number.isFinite(start)&&end<start)throw Error('状态切换不能早于本次开始时间');
   const logs=await all('logs');const props={'任务状态':{select:next},'状态开始时间':{date:ts},'状态结束时间':{date:C.terminal(next)?ts:null}};if(next==='完成')props['任务进度']={number:100};else if(C.terminal(cur))props['任务进度']={number:0};
+  if(C.terminal(next)&&t['回看安排'])props['回看安排']={text:''};
   if(dayPlanning){props['轻量进行中']={checkbox:false};if(completedDate||cur==='完成')props['实际完成日期']={date:completedDate};}
   const updated=await updateRaw('tasks',tid,props,t);
   if(Number.isFinite(start)&&end>start&&!C.terminal(cur)){
@@ -129,6 +130,7 @@ case 'cal':return db.deleteRecord({databaseId:'oneday-cal',...args});
  }
  function statusFields(tid,next,at){
   const fields={'任务状态':next,'状态开始时间':at,'状态结束时间':C.terminal(next)?at:null};
+  if(C.terminal(next)&&get('tasks',tid)?.['回看安排'])fields['回看安排']='';
   if(schemaHasTaskField('分配日期')){fields['轻量进行中']=false;fields['实际完成日期']=next==='完成'?C.localDay(new Date(at)):null;}
   if(next==='完成')fields['任务进度']=100;else if(C.terminal(get('tasks',tid)?.['任务状态']))fields['任务进度']=0;
   return fields;

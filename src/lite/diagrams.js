@@ -21,6 +21,7 @@ function button(action,label,name,extra=''){return '<button type="button" class=
 const cached=new Map();
 function fromBody(body){if(cached.has(body))return cached.get(body);let doc=null;try{doc=D.decode(body);}catch(_){}if(cached.size>100)cached.clear();cached.set(body,doc);return doc;}
 L.isDiagramNote=note=>D.isDiagram(note?.['便签内容']||'');
+L.taskPeople=task=>fromBody(L.body(task))?.nodes.flatMap(node=>node.people||[])||[];
 L.diagramTitle=body=>fromBody(body)?.title||'未能读取的图示';
 L.diagramSearchText=body=>{const doc=fromBody(body);return doc?[doc.description,D.outline(T.project(doc,L.store.data.tasks))].filter(Boolean).join('\n'):'未能读取的图示';};
 L.diagramPreview=body=>{const doc=fromBody(body);if(!doc)return '<div class="diagram-preview-unavailable">图示数据无法读取，打开后可导出原文。</div>';return '<div class="diagram-card-preview" aria-hidden="true">'+D.svg(T.project(doc,L.store.data.tasks))+'</div><h3 class="diagram-card-title">'+E(doc.title)+'</h3><span class="diagram-card-count">'+doc.nodes.length+' 个节点</span>';};
@@ -654,12 +655,20 @@ L.openDiagram=function(id,options={}){
   const values={category,priority:task?(task['优先级']==='紧急'?'高':task['优先级']):priority,area:task?task['任务归属']:area,mode:task?L.C.taskDayMode(task):dayMode};
   dialog.qa('[data-plan-choice]').forEach(button=>button.setAttribute('aria-pressed',String(values[button.dataset.planChoice]===button.dataset.choiceValue)));
   const date=task?(L.taskAssignedDate?.(task)||L.C.assignedDay(task,today)):assignDate;
-  const dateLabel=closed?'已结束'+(completed?' · '+completed:''):date?'已分配 · '+date:'待分配';
-  if(status.textContent!==dateLabel)status.textContent=dateLabel;
+  const review=task&&L.C.reviewOf(task);
+  const dateLabel=closed?(completed?'已完成 · '+completed:'已结束（未完成）'):date?'已分配 · '+date:'待分配';
+  status.textContent=dateLabel+(review?' · '+L.reviewLabel(review):'')+(task&&!closed&&L.C.deadlineDay(task)?' · 截止 '+L.C.deadlineDay(task):'');
   const actions=dialog.q('[data-task-plan-controls]');
-  const markup=closed?(completed?'<button class="button" data-task-plan-action="completion-date">改完成日期</button>':'')+'<button class="button" data-task-plan-action="reopen">重新打开</button>':
-   '<button class="button" data-task-plan-action="unassigned">待分配</button><button class="button" data-task-plan-action="today">今天</button><button class="button" data-task-plan-action="date">选日期</button>'+
-   (task?((options.dayContext?.date||today)<=today&&!L.C.progressDays(task).includes(options.dayContext?.date||today)?'<button class="button" data-task-plan-action="worked">记录执行</button>':'')+'<button class="button" data-task-plan-action="done">结束任务</button>':'');
+  const control=(key,label)=>'<button class="button" data-task-plan-action="'+key+'">'+label+'</button>';
+  const when=options.dayContext?.date||today;
+  let markup='';
+  if(closed)markup=(completed?control('completion-date','改完成日期'):'')+control('reopen','重新打开');
+  else{
+   markup=control('unassigned','待分配')+control('today','今天')+control('date','选日期');
+   if(task&&when<=today)markup+=L.C.progressDays(task).includes(when)?control('edit-progress','编辑推进'):control('worked','推进了');
+   markup+=control('follow',review?'调整提醒':'等回复 / 提醒我');
+   if(task)markup+=control('done','完成')+control('end','结束未完成');
+  }
   if(actions.dataset.markup!==markup){actions.innerHTML=markup;actions.dataset.markup=markup;}
   const errorText=descriptionError?descriptionError+'。画布保留上次有效内容。':'';
   if(error.textContent!==errorText)error.textContent=errorText;
@@ -687,11 +696,20 @@ L.openDiagram=function(id,options={}){
     },e.currentTarget));
    }});return;
   }
+  if(action==='follow'){
+   if(!task){finishEdit();await saveNow();if(!recordId)return;}
+   return L.openFollowUp(recordId,true,doc.nodes.flatMap(node=>node.people||[]));
+  }
+  if(action==='edit-progress')return L.openProgress(recordId,options.dayContext?.date||today);
+  if(action==='end'){
+   if(await L.confirm('结束未完成','将保留已有推进记录和安排历史，不计入完成。','确认结束'))await L.changeStatus(recordId,C.STATUS[4]);
+   return;
+  }
   if(action==='completion-date')return L.openCompletionDay(recordId);
   if(action==='reopen')return L.changeStatus(recordId,C.STATUS[0]);
   if(action==='worked'){
    const when=options.dayContext?.date||today;
-   await L.markDayProgress(recordId,when);L.toast('已记录执行');return;
+   await L.recordProgress(recordId,when);return;
   }
   if(action==='done')await L.changeStatus(recordId,'完成',{completedDate:options.dayContext?.date<=today?options.dayContext.date:today});
  }

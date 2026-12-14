@@ -299,6 +299,7 @@ async function changeStatus(request, DB, owner, id) {
   if (nextStatus !== '完成' && Number.isFinite(start) && end < start) invalid('状态开始时间晚于服务器当前时间，请先核对原记录。');
   const next = { ...JSON.parse(row.payload), '任务状态': nextStatus, '状态开始时间': now, '状态结束时间': terminal(nextStatus) ? now : null };
   if (next['轻量进行中']) next['轻量进行中'] = false;
+  if (terminal(nextStatus)) delete next['回看安排'];
   if (completedDate) next['实际完成日期'] = completedDate;
   if (nextStatus !== '完成' && next['实际完成日期']) next['实际完成日期'] = null;
   if (nextStatus === '完成') next['任务进度'] = 100;
