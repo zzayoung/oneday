@@ -303,3 +303,31 @@
  .diagram-edge-input input{flex:1;min-width:0}
  .diagram-properties select{flex:1;min-width:0;padding:4px;font-size:13px}
 }
+:root:is([data-theme="night"],[data-theme="deep-sea"],[data-theme="dark"]) :is(.diagram-card-preview,.diagram-template-preview){background:var(--soft2);border:1px solid var(--line)}
+:root:is([data-theme="night"],[data-theme="deep-sea"],[data-theme="dark"]) .diagram-node.task-completed .diagram-task-status{background:#263640;color:#b8c7d4;border-color:#415666}
+:root:is([data-theme="night"],[data-theme="deep-sea"],[data-theme="dark"]) .diagram-node.task-missing .diagram-node-shape>*{fill:#2d2624;stroke:#7b665d}
+:root:is([data-theme="night"],[data-theme="deep-sea"],[data-theme="dark"]) .diagram-node.task-missing .diagram-task-status{color:#dfb8a7}
+/* Refactored canvas interactions: 4-way quick +, flat toolbar, marquee, snap guides, inline edge editor */
+.diagram-node.selected .diagram-port i{display:grid;place-items:center;width:18px;height:18px;background:#3977e2;color:#fff;border:2px solid var(--surface);box-shadow:0 1px 4px rgba(57,119,226,.35);transition:transform .12s}
+.diagram-node.selected .diagram-port i:before{content:"+";font:650 14px/1 system-ui}
+.diagram-node.selected .diagram-port:hover i{transform:scale(1.16);background:#2563eb}
+.diagram-marquee{position:absolute;z-index:11;pointer-events:none;border:1.5px solid #3977e2;background:rgba(57,119,226,.12);border-radius:4px}
+.diagram-marquee[hidden]{display:none}
+.diagram-snap-guide{stroke:#3977e2;stroke-width:1.25;stroke-dasharray:4 4;vector-effect:non-scaling-stroke;pointer-events:none}
+.diagram-edge-inline-editor{position:absolute;z-index:15;transform:translate(-50%,-50%);min-width:120px;max-width:240px;padding:5px 10px;border:2px solid #3977e2;border-radius:8px;background:var(--surface);color:var(--ink);font-size:14px;text-align:center;box-shadow:0 4px 16px rgba(20,37,61,.16);outline:none;user-select:text;-webkit-user-select:text}
+.diagram-inline-shapes{display:inline-flex;align-items:center;gap:1px;padding:0 4px;border-left:1px solid var(--line)}
+.diagram-inline-shapes .diagram-button{padding:6px;min-width:32px;min-height:32px}
+.diagram-properties .diagram-colors{padding:0 4px;gap:2px}
+.diagram-properties .diagram-colors button{width:26px;height:30px}
+.diagram-properties .diagram-colors button:before{width:15px;height:15px}
+.diagram-properties .diagram-colors button[aria-pressed="true"]:after{inset:4px 2px}
+.diagram-properties>.diagram-button span{font-size:13px}
+@media(max-width:640px){
+ .diagram-properties{max-width:calc(100% - 12px);flex-wrap:nowrap!important;overflow-x:auto;justify-content:flex-start!important;scrollbar-width:none;gap:2px;padding:4px 6px}
+ .diagram-properties>*{flex:none!important}
+ .diagram-properties>.diagram-button,.diagram-properties .diagram-more summary{width:auto!important;min-width:36px!important;min-height:38px!important;padding:4px 8px!important;flex-direction:row!important;font-size:12px!important}
+ .diagram-inline-shapes{padding:0 2px}
+ .diagram-toolbar{min-height:46px;padding:2px 4px;overflow-x:auto;scrollbar-width:none}
+ .diagram-tool-group{flex:none}
+ .diagram-zoom-controls{bottom:calc(10px + env(safe-area-inset-bottom))}
+}

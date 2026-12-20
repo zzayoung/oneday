@@ -8,14 +8,15 @@ const symbols={
  dots:'M5 12h.3M12 12h.3M19 12h.3',
  mind:'M3 9h6v6H3zM15 2h6v5h-6zM15 17h6v5h-6zM9 12h3V4h3M12 12v8h3',
  flow:'M8 2h8v4H8zM12 6v4M12 10l5 5-5 5-5-5zM17 15h5v-9h-6M12 20v3',
- pointer:'m5 3 14 9-7 1-3 7Z',connect:'M5 5h5v5H5zM14 14h5v5h-5zM10 7h6v7',
+ pointer:'m5 3 14 9-7 1-3 7Z',hand:'M18 11V6a2 2 0 0 0-4 0v4M14 10V4a2 2 0 0 0-4 0v6M10 10V5a2 2 0 0 0-4 0v9c0 4 3 7 7 7h1a6 6 0 0 0 6-6v-4a2 2 0 0 0-2-2Z',connect:'M5 5h5v5H5zM14 14h5v5h-5zM10 7h6v7',
  redo:'m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12',fit:'M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M8 8h8v8H8z',
  arrange:'M2 9h6v6H2zM16 2h6v6h-6zM16 16h6v6h-6zM8 12h4V5h4M12 12v7h4',
  minus:'M5 12h14',rectangle:'M3 5h18v14H3z',diamond:'m12 2 10 10-10 10L2 12Z',ellipse:'M22 12a10 7 0 1 1-20 0 10 7 0 0 1 20 0',
  help:'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 3M12 17h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
  unlink:'m9 15 6-6M6 3l3 3M3 6l3 3m9 9 3 3m0-6 3 3M8 9l-3 3a4 4 0 0 0 6 6l3-3m-4-6 3-3a4 4 0 0 1 6 6l-3 3',
  grip:'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
- circle:'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0',external:'M14 3h7v7m0-7-11 11M10 3H3v18h18v-7'
+ circle:'M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0',external:'M14 3h7v7m0-7-11 11M10 3H3v18h18v-7',
+ alignLeft:'M4 4v16M8 7h10v4H8zM8 13h6v4H8z',alignCenter:'M12 3v18M6 7h12v4H6zM8 13h8v4H8z',alignTop:'M4 4h16M7 8h4v10H7zM13 8h4v6h-4z'
 };
 const nodeIcons={topic:'rounded',note:'rectangle',task:'check',decision:'diamond',start:'ellipse',end:'ellipse',group:'folder'};
 function icon(name,size=18){return symbols[name]?'<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+symbols[name]+'"/></svg>':L.icon(name,size);}
@@ -61,14 +62,8 @@ L.newCanvasTask=function(input,{dayTask=false}={}){
 L.openTaskEditor=function({id,date='',parent='',area='',dayContext,selectionId,allowCategory=false,category='待办'}={}){
  const task=id?L.find(id):null;
  if(id&&(!task||task['回收站']))return;
- if(task)return L.openDiagram(null,{taskId:id,taskEditor:true,dayContext,selectionId});
- const draftKey='newtask.plan.'+(parent||date||'root'),saved=L.read(draftKey,{});
- const legacy=allowCategory&&!saved.body?L.read('newrecord.root',{}):{};
- const body=saved.body||legacy.body,doc=P.fromTask('',body);
- if(!body)doc.description='# ';
- const requested=saved.category||legacy.category||category;
- category=allowCategory&&['灵感','记录','引用'].includes(requested)?requested:'待办';
- return L.openDiagram(null,{document:doc,draftKey,taskEditor:true,dayContext,allowCategory,category,taskInput:saved.taskInput||{parent,assignDate:date,area},resuming:!!body,submission:saved.submission,legacyDraft:legacy.body?legacy:null});
+ if(task)return L.openDiagram(null,{taskId:id,dayContext,selectionId});
+ return L.openCreationSheet({date,parent,area,dayTask:!!date&&!allowCategory,category:allowCategory?category:'待办'});
 };
 
 L.openDiagram=function(id,options={}){
@@ -77,7 +72,7 @@ L.openDiagram=function(id,options={}){
  const taskCanvas=!!(options.taskId||options.taskInput),taskEditor=!!options.taskEditor,row=task||note;
  const bodyField=taskCanvas?'任务详情':'便签内容',table=taskCanvas?'tasks':'notes';
  if((id||options.taskId)&&!row){L.toast('图示不存在，请重新读取记录。',null,true);return;}
- let doc;try{doc=copy(options.document||(taskEditor?P.fromTask(task['任务标题'],task[bodyField]):D.decode(row[bodyField])));}catch(error){return L.dialog({title:'图示无法读取',body:'<p class="hint">'+E(error.message)+'</p>',footer:'<button class="button" data-diagram-raw>导出原文</button>',onMount:d=>d.on('[data-diagram-raw]','click',()=>L.download('OneDay-图示原文.txt',row?.[bodyField]||''))});}
+ let doc;try{doc=copy(options.document||(task?P.fromTask(task['任务标题'],task[bodyField]):D.decode(row[bodyField])));}catch(error){return L.dialog({title:'图示无法读取',body:'<p class="hint">'+E(error.message)+'</p>',footer:'<button class="button" data-diagram-raw>导出原文</button>',onMount:d=>d.on('[data-diagram-raw]','click',()=>L.download('OneDay-图示原文.txt',row?.[bodyField]||''))});}
  if(!doc)return;
  if(L.diagramTasksStore!==L.store){L.diagramTasks=T.createBridge({store:L.store,chooseDetails:L.chooseNewTaskDetails,changeStatus:(taskId,next)=>L.changeStatus(taskId,next)});L.diagramTasksStore=L.store;}
  const tasks=L.diagramTasks;
@@ -89,7 +84,7 @@ L.openDiagram=function(id,options={}){
  const creatingTasks=new Set();
  let pendingDrop=null,miniBounds=null,schedulePrompt,multiSelect=false;
  let attachmentBuffer,descriptionInput,descriptionError='',prose='',descriptionEditing=false,descriptionBase=null,canvasShown=false;
- let assignDate=options.taskInput?.assignDate||'',priority=options.taskInput?.priority||'',area=options.taskInput?.area||'',dayMode=options.taskInput?.dayMode||'',canonical=taskEditor?P.write(doc):'',openedDocument=D.encode(doc);
+ let assignDate=options.taskInput?.assignDate||'',priority=options.taskInput?.priority||(taskEditor&&!recordId?'中':''),area=options.taskInput?.area??(taskEditor&&!recordId?L.read?.('lastTaskArea','')||'':''),dayMode=options.taskInput?.dayMode||(taskEditor&&!recordId?'single':''),canonical=taskEditor?P.write(doc):'',openedDocument=D.encode(doc);
  if(taskEditor&&doc.description!=='# '){try{prose=P.read(doc.description,doc).prose;}catch(error){descriptionError=error.message;}}
  const jumpNode=options.selectionId&&doc.nodes.find(n=>n.id===options.selectionId);
  if(jumpNode){
@@ -152,12 +147,9 @@ L.openDiagram=function(id,options={}){
    if(creationFlight){const row=await creationFlight;if(!row)throw Error('待办尚未添加');if(session)await session.flush();return;}
    if(!creationSubmitted){
     if(taskEditor&&!isNoteCreation()){
-     if(!L.taskPriorities.includes(priority)){
-      L.toast('请先选择优先级',null,true);
-      dialog.q('[data-plan-choice=priority]').focus();
-      return;
-     }
-     if(assignDate&&!dayMode){const choice=await L.chooseTaskDayMode(assignDate,doc.title,area);if(!choice)return;dayMode=choice.dayMode;area=choice.area??area;}
+     if(!L.taskPriorities.includes(priority))priority='中';
+     if(assignDate&&!dayMode)dayMode='single';
+     if(area&&L.taskAreas.includes(area))L.save?.('lastTaskArea',area);
     }
     const record=isNoteCreation();
     const rootChanged=JSON.stringify({...doc.nodes[0],text:''})!==JSON.stringify({...initialContent.nodes[0],text:''});
@@ -225,7 +217,7 @@ L.openDiagram=function(id,options={}){
  function renderScene(){
   const titleInput=dialog.q('[data-diagram-title]');if(document.activeElement!==titleInput)titleInput.value=doc.title;
   const visible=D.visible(doc),routes=D.routingContext(visible);nodeElements.clear();edgeElements.clear();
-  wires.innerHTML='<defs><marker id="'+marker+'" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M1 1L7 4L1 7" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>'+visible.edges.map(edge=>{const g=D.geometry(visible,edge,routes),style=D.lineStyle(edge);return '<g class="diagram-edge" data-edge-id="'+E(edge.id)+'"><path class="diagram-edge-hit" d="'+g.d+'"/><path class="diagram-edge-line" d="'+g.d+'"'+(style.pattern==='dash'?' stroke-dasharray="7 5"':'')+(style.arrow!=='none'?' marker-end="url(#'+marker+')"':'')+(style.arrow==='both'?' marker-start="url(#'+marker+')"':'')+'/><text class="diagram-edge-label" x="'+g.labelX+'" y="'+g.labelY+'" text-anchor="middle">'+E(edge.label)+'</text></g>';}).join('')+'<g class="diagram-summary-wires">'+D.summaryBraces(doc,visible).map(brace=>'<path class="diagram-summary-wire" d="'+brace.d+'"/>').join('')+'</g><path class="diagram-connection-preview" hidden/>';
+  wires.innerHTML='<defs><marker id="'+marker+'" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M1 1L7 4L1 7" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>'+visible.edges.map(edge=>{const g=D.geometry(visible,edge,routes),style=D.lineStyle(edge);return '<g class="diagram-edge" data-edge-id="'+E(edge.id)+'"><path class="diagram-edge-hit" d="'+g.d+'"/><path class="diagram-edge-line" d="'+g.d+'"'+(style.pattern==='dash'?' stroke-dasharray="7 5"':'')+(style.arrow!=='none'?' marker-end="url(#'+marker+')"':'')+(style.arrow==='both'?' marker-start="url(#'+marker+')"':'')+'/><text class="diagram-edge-label" x="'+g.labelX+'" y="'+g.labelY+'" text-anchor="middle">'+E(edge.label)+'</text></g>';}).join('')+'<g class="diagram-summary-wires">'+D.summaryBraces(doc,visible).map(brace=>'<path class="diagram-summary-wire" d="'+brace.d+'"/>').join('')+'</g><g class="diagram-snap-guides"></g><path class="diagram-connection-preview" hidden/>';
   nodeLayer.innerHTML=visible.nodes.map(node=>{
    const color=D.palette[node.color],shape=D.nodeShape({...node,x:0,y:0});
    const children=doc.edges.filter(e=>e.kind==='branch'&&e.from===node.id).length,task=tasks.resolve(node);
@@ -237,8 +229,9 @@ L.openDiagram=function(id,options={}){
  function paintSelection(){
   nodeElements.forEach((el,id)=>{el.classList.toggle('selected',selection.has(id));el.classList.toggle('connection-source',linkStart?.id===id);el.setAttribute('aria-pressed',String(selection.has(id)));});edgeElements.forEach((el,id)=>el.classList.toggle('selected',id===selectedEdge));
   dialog.q('[data-diagram-action="undo"]').disabled=!undo.length;dialog.q('[data-diagram-action="redo"]').disabled=!redo.length;
-  dialog.q('[data-diagram-action="child"]').disabled=locked||selection.size!==1;dialog.q('[data-diagram-action="sibling"]').disabled=locked||selection.size!==1;
-  dialog.q('[data-diagram-action="multi-select"]').setAttribute('aria-pressed',String(multiSelect));
+  dialog.qa('[data-diagram-action="child"]').forEach(b=>b.disabled=locked||selection.size!==1);
+  dialog.qa('[data-diagram-action="sibling"]').forEach(b=>b.disabled=locked||selection.size!==1);
+  dialog.q('[data-diagram-action="multi-select"]')?.setAttribute('aria-pressed',String(multiSelect));
   const node=currentNode(),edge=currentEdge(),props=dialog.q('[data-diagram-properties]'),handles=world.querySelector('.diagram-edge-handles');
   handles.hidden=locked||!edge||!edgeElements.has(edge.id);
   if(!handles.hidden){
@@ -247,29 +240,30 @@ L.openDiagram=function(id,options={}){
     handle.style.left=position.x+'px';handle.style.top=position.y+'px';
    }
   }
-  const rootNode=taskEditor&&doc.nodes[0]===node;
-  if(selection.size>1){props.innerHTML='<span class="diagram-selection-count">已选 '+selection.size+' 个节点</span>'+button('summarize','归纳','arrange')+button('delete','删除','trash');}
+  const rootNode=(taskEditor||taskCanvas)&&doc.nodes[0]===node;
+  const colorPalette='<div class="diagram-colors" aria-label="节点颜色">'+[['gray','墨灰'],['blue','蓝色'],['purple','紫色'],['orange','橙色'],['green','绿色']].map(([color,label])=>'<button data-diagram-color="'+color+'" aria-label="'+label+'" title="'+label+'" aria-pressed="'+(node?.color===color)+'" style="--swatch:'+D.palette[color].stroke+'"></button>').join('')+'</div>';
+  if(selection.size>1){props.innerHTML='<span class="diagram-selection-count">已选 '+selection.size+'</span>'+colorPalette+button('align-left','左对齐','alignLeft')+button('align-center','水平居中','alignCenter')+button('align-top','顶对齐','alignTop')+button('summarize','归纳','arrange')+button('delete','删除','trash');}
   else if(node){
    const task=tasks.resolve(node);
-   const showFocus=taskEditor&&!isNoteCreation()&&!L.C.terminal(L.find(recordId)?.['任务状态']);
-   const shapes=[['rounded','圆角矩形','rounded'],['rect','矩形','rectangle'],['diamond','菱形','diamond'],['ellipse','椭圆','ellipse']];
-   const shapeButtons=shapes.map(([key,label,symbol])=>'<button type="button" class="diagram-button" data-diagram-shape="'+key+'" aria-pressed="'+(node.shape===key)+'" aria-label="'+label+'">'+icon(symbol)+'<span>'+label+'</span></button>').join('');
-   const colors='<div class="diagram-colors" aria-label="节点颜色">'+[['gray','墨灰'],['blue','蓝色'],['purple','紫色'],['orange','橙色'],['green','绿色']].map(([color,label])=>'<button data-diagram-color="'+color+'" aria-label="'+label+'" title="'+label+'" aria-pressed="'+(node.color===color)+'" style="--swatch:'+D.palette[color].stroke+'"></button>').join('')+'</div>';
-   const controls=rootNode?'':'<select data-diagram-node-kind aria-label="节点类型">'+D.NODE_KINDS.map(kind=>'<option value="'+kind+'" '+(node.kind===kind?'selected':'')+'>'+D.NODE_LABELS[kind]+'</option>').join('')+'</select>'+(task?(taskEditor?'':'<select data-diagram-task-status aria-label="任务状态" '+(task.missing?'disabled':'')+'>'+L.C.STATUS.map(status=>'<option value="'+E(status)+'" '+(task.status===status?'selected':'')+'>'+E(L.statusLabel(status))+'</option>').join('')+'</select>')+button('task-detail','打开任务','external',task.missing?'disabled':'')+button('unlink-task','解除任务引用','unlink'):taskEditor?'':button('make-task',taskCanvas?'创建为子待办':'创建为任务','check',creatingTasks.has(node.id)?'disabled':''))+button('link-task',task?'重新关联任务':'关联已有任务','link');
+   const showFocus=taskCanvas&&recordId&&!isNoteCreation()&&!L.C.terminal(L.find(recordId)?.['任务状态']);
+   const shapes=[['rounded','圆角','rounded'],['rect','矩形','rectangle'],['diamond','菱形','diamond'],['ellipse','椭圆','ellipse']];
+   const shapeButtons='<div class="diagram-inline-shapes" role="group" aria-label="节点形状">'+shapes.map(([key,label,symbol])=>'<button type="button" class="diagram-button" data-diagram-shape="'+key+'" aria-pressed="'+(node.shape===key)+'" aria-label="'+label+'" title="'+label+'">'+icon(symbol,16)+'</button>').join('')+'</div>';
+   const controls=rootNode?'':'<select data-diagram-node-kind aria-label="节点类型">'+D.NODE_KINDS.map(kind=>'<option value="'+kind+'" '+(node.kind===kind?'selected':'')+'>'+D.NODE_LABELS[kind]+'</option>').join('')+'</select>'+(task?'<select data-diagram-task-status aria-label="任务状态" '+(task.missing?'disabled':'')+'>'+L.C.STATUS.map(status=>'<option value="'+E(status)+'" '+(task.status===status?'selected':'')+'>'+E(L.statusLabel(status))+'</option>').join('')+'</select>'+button('task-detail','打开任务','external',task.missing?'disabled':'')+button('unlink-task','解除引用','unlink'):button('make-task',taskCanvas?'创建子待办':'转为任务','check',creatingTasks.has(node.id)?'disabled':''))+button('link-task',task?'重选任务':'关联任务','link');
    const collapse=doc.edges.some(e=>e.from===node.id&&e.kind==='branch')?button('collapse',node.collapsed?'展开':'折叠',node.collapsed?'plus':'minus'):'';
-   props.innerHTML=button('edit',rootNode?'改标题':'编辑','edit')+button('connect-next','接下去','connect')+
+   props.innerHTML=button('edit',rootNode?'改标题':'编辑','edit')+button('child','+分支','mind')+shapeButtons+colorPalette+
+    (rootNode?'':button('delete','删除','trash'))+
+    '<details class="diagram-more"><summary class="diagram-button" aria-label="更多操作" title="更多操作">'+icon('dots')+'<span>更多</span></summary>'+
+    '<div class="diagram-more-panel">'+button('sibling','+同级','subtask')+button('connect-next','连线到…','connect')+
     button('people','相关方','tag')+button('when','时间点','calendar')+
-    (showFocus?button('set-step','下一步','target')+button('wait-reply','等回复','timer'):'')+
-    '<details class="diagram-more"><summary class="diagram-button" aria-label="节点样式与更多操作">'+icon('dots')+'<span>更多</span></summary>'+
-    '<div class="diagram-more-panel"><div class="diagram-shapes" role="group" aria-label="节点形状">'+shapeButtons+'</div>'+colors+
-    controls+collapse+(rootNode?'':button('delete','移除节点','trash'))+'</div></details>';
+    (showFocus?button('set-step','设为下一步','target')+button('wait-reply','等回复','timer'):'')+
+    controls+collapse+'</div></details>';
   }
   else if(edge){
    const styles=D.lineStyle(edge),aria={route:'走线',pattern:'线型',arrow:'箭头'};
-   props.innerHTML=Object.entries(D.LINE_OPTIONS).map(([key,options])=>'<select data-diagram-edge-style="'+key+'" aria-label="'+aria[key]+'">'+Object.entries(options).map(([value,label])=>'<option value="'+value+'" '+(styles[key]===value?'selected':'')+'>'+label+'</option>').join('')+'</select>').join('')+'<label class="diagram-edge-input">连线文字<input data-diagram-edge-label aria-label="连线文字" maxlength="200" placeholder="例如：通过" value="'+E(edge.label)+'"></label>'+button('insert-on-edge','插入节点','plus')+button('delete','删除','trash');
+   props.innerHTML=Object.entries(D.LINE_OPTIONS).map(([key,options])=>'<select data-diagram-edge-style="'+key+'" aria-label="'+aria[key]+'">'+Object.entries(options).map(([value,label])=>'<option value="'+value+'" '+(styles[key]===value?'selected':'')+'>'+label+'</option>').join('')+'</select>').join('')+'<label class="diagram-edge-input">文字<input data-diagram-edge-label aria-label="连线文字" maxlength="200" placeholder="如：是 / 否" value="'+E(edge.label)+'"></label>'+button('insert-on-edge','插入节点','plus')+button('delete','删除','trash');
   }
   else props.innerHTML='';
-  props.hidden=!selection.size&&!selectedEdge;stage.classList.toggle('connecting',tool==='connect');
+  props.hidden=!selection.size&&!selectedEdge;stage.classList.toggle('connecting',tool==='connect');stage.classList.toggle('panning',space||tool==='pan');
   dialog.qa('[data-diagram-tool]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.diagramTool===tool)));
  }
  function refreshTasks(){
@@ -375,19 +369,75 @@ L.openDiagram=function(id,options={}){
  }
  function finishEdit(cancel=false){
   if(!editing)return;const edit=editing;editing=null;editorLayer.innerHTML='';
-  if(cancel){doc=edit.before;renderScene();}else{remember(edit.before);const node=doc.nodes.find(n=>n.id===edit.id);nodeElements.get(edit.id).querySelector('.diagram-node-label').textContent=node.text||'双击编辑';paintPositions();dialog.q('[data-diagram-action="undo"]').disabled=!undo.length;dialog.q('[data-diagram-action="redo"]').disabled=!redo.length;}syncContent();
+  if(cancel){doc=edit.before;renderScene();}else{
+   remember(edit.before);
+   if(edit.edge){paintEdges();}
+   else{const node=doc.nodes.find(n=>n.id===edit.id);if(node){const el=nodeElements.get(edit.id);if(el)el.querySelector('.diagram-node-label').textContent=node.text||'双击编辑';}paintPositions();}
+   dialog.q('[data-diagram-action="undo"]').disabled=!undo.length;dialog.q('[data-diagram-action="redo"]').disabled=!redo.length;
+  }syncContent();
+ }
+ function beginEdgeEdit(id){
+  if(locked)return;finishEdit();const edge=doc.edges.find(e=>e.id===id);if(!edge)return;
+  selectedEdge=id;selection.clear();paintSelection();
+  const g=D.geometry(D.visible(doc),edge);
+  editing={id,edge:true,before:copy(doc)};
+  editorLayer.innerHTML='<input class="diagram-edge-inline-editor" type="text" maxlength="200" placeholder="连线文字（如：是 / 否）" aria-label="连线文字">';
+  const input=editorLayer.firstElementChild;
+  input.value=edge.label||'';
+  Object.assign(input.style,{left:g.labelX+'px',top:g.labelY+'px'});
+  input.focus({preventScroll:true});input.select();
+  input.addEventListener('input',()=>{if(!editing)return;edge.label=input.value;paintEdges();});
+  input.addEventListener('keydown',e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();e.stopPropagation();finishEdit();stage.focus({preventScroll:true});}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();finishEdit(true);stage.focus({preventScroll:true});}});
+  input.addEventListener('blur',()=>finishEdit());
  }
  function beginEdit(id){
-  if(locked)return;finishEdit();const node=doc.nodes.find(n=>n.id===id);if(!node)return;selection=new Set([id]);selectedEdge='';paintSelection();if(node.kind==='task'){openTaskDetail();return;}editing={id,before:copy(doc)};
+  if(locked)return;finishEdit();const node=doc.nodes.find(n=>n.id===id);if(!node)return;selection=new Set([id]);selectedEdge='';paintSelection();if(node.kind==='task'){openTaskDetail();return;}editing={id,before:copy(doc),baseWidth:node.width};
   editorLayer.innerHTML='<textarea class="diagram-text-editor" maxlength="2000" aria-label="节点文字" spellcheck="false"></textarea>';const input=editorLayer.firstElementChild;
   Object.assign(input.style,{left:node.x+'px',top:node.y+'px',width:node.width+'px',height:node.height+'px'});input.value=node.text;input.focus({preventScroll:true});input.select();
-  input.addEventListener('input',()=>{if(!editing)return;node.text=taskEditor&&node===doc.nodes[0]?P.titleOf(input.value,'未命名任务'):input.value;
-   if(taskEditor&&node===doc.nodes[0]){doc.title=node.text;dialog.q('[data-diagram-title]').value=doc.title;}
+  input.addEventListener('input',()=>{if(!editing)return;node.text=(taskEditor||taskCanvas)&&node===doc.nodes[0]?P.titleOf(input.value,'未命名任务'):input.value;
+   if((taskEditor||taskCanvas)&&node===doc.nodes[0]){doc.title=node.text;dialog.q('[data-diagram-title]').value=doc.title;}
+   const maxLinePx=Math.max(...input.value.split('\n').map(line=>[...line].reduce((n,c)=>n+(/[^\x00-\xff]/.test(c)?16.5:9.5),0)));
+   if(node.kind!=='group'&&node.shape!=='diamond'){
+    const wantedWidth=Math.max(editing.baseWidth,Math.min(360,Math.ceil(maxLinePx+44)));
+    if(wantedWidth!==node.width){node.width=wantedWidth;input.style.width=node.width+'px';}
+   }
    const lineCount=input.value.split('\n').reduce((count,line)=>count+Math.max(1,Math.ceil([...line].reduce((n,c)=>n+(/[^\x00-\xff]/.test(c)?1:.55),0)/Math.max(4,(node.width-36)/16))),0);node.height=Math.max(node.kind==='group'?160:node.shape==='diamond'?100:64,Math.min(1200,lineCount*23+28));input.style.height=node.height+'px';nodeElements.get(id).querySelector('.diagram-node-label').textContent=node.text;paintPositions();syncContent();});
   input.addEventListener('blur',()=>finishEdit());
  }
- function add(kind,position,nodeKind='topic'){
-  let added;perform(()=>{const chosen=currentNode();added=D.addNode(doc,{...(position||{}),...(kind==='child'&&chosen?{parentId:chosen.id,kind:'branch'}:{}),...(kind==='sibling'&&chosen?{siblingId:chosen.id,kind:doc.edges.some(e=>e.kind==='branch'&&e.to===chosen.id)?'branch':'flow'}:{}),nodeKind,color:chosen?.color||'gray'});selection=new Set([added.id]);selectedEdge='';});if(added)beginEdit(added.id);
+ function ensureVisible(node){
+  if(!node)return;
+  const {zoom}=doc.view,w=stage.clientWidth,h=stage.clientHeight-132;
+  const left=node.x*zoom+doc.view.x,top=node.y*zoom+doc.view.y;
+  if(left<28||left+node.width*zoom>w-36){const inset=(w-node.width*zoom)/2;doc.view.x=Math.min(inset,Math.max(28,inset-26))-node.x*zoom;}
+  if(top<24||top+node.height*zoom>h-24)doc.view.y=h/2-(node.y+node.height/2)*zoom;
+  paintView();
+ }
+ function add(kind,position,nodeKind){
+  let added;perform(()=>{
+   const chosen=currentNode();
+   const edgeKind=kind==='child'?(doc.kind==='flowchart'?'flow':'branch'):kind==='sibling'?(doc.edges.some(e=>e.kind==='branch'&&e.to===chosen?.id)?'branch':'flow'):(doc.kind==='mindmap'?'branch':'flow');
+   const finalNodeKind=nodeKind||(edgeKind==='branch'?'topic':'note');
+   added=D.addNode(doc,{...(position||{}),...(kind==='child'&&chosen?{parentId:chosen.id,kind:edgeKind}:{}),...(kind==='sibling'&&chosen?{siblingId:chosen.id,kind:edgeKind}:{}),nodeKind:finalNodeKind,color:chosen?.color||'gray'});
+   if(edgeKind==='branch'&&doc.kind==='mindmap'){const e=doc.edges.find(x=>x.to===added.id&&x.kind==='branch');if(e){e.route='curve';e.arrow='none';}}
+   selection=new Set([added.id]);selectedEdge='';
+  });
+  if(added){ensureVisible(added);beginEdit(added.id);}
+ }
+ function quickBranch(sourceId,port){
+  const source=doc.nodes.find(n=>n.id===sourceId);if(!source)return;
+  const vertical=port==='top'||port==='bottom';
+  const asFlow=doc.kind==='flowchart'||vertical;
+  const edgeKind=asFlow?'flow':'branch',nodeKind=asFlow?'note':'topic';
+  const dx=port==='right'?source.width+88:port==='left'?-88:source.width/2;
+  const dy=port==='bottom'?source.height+76:port==='top'?-76:source.height/2;
+  const pos={x:source.x+dx,y:source.y+dy};
+  let added=null;
+  perform(()=>{
+   added=D.connectAtDrop(doc,{...source,port,edgeKind},pos,{nodeKind,text:asFlow?'新步骤':'新分支',color:source.color});
+   if(edgeKind==='branch'&&!asFlow){const e=doc.edges.find(x=>x.from===source.id&&x.to===added.id);if(e){e.route='curve';e.arrow='none';}}
+   source.collapsed=false;selection=new Set([added.id]);selectedEdge='';
+  });
+  if(added){ensureVisible(added);beginEdit(added.id);}
  }
  function setTool(next){finishEdit();tool=next;linkStart=next==='connect'&&selection.size===1?{id:currentNode().id,port:'auto'}:null;paintSelection();stage.focus({preventScroll:true});}
  function connectTo(id,port='auto'){
@@ -479,9 +529,32 @@ L.openDiagram=function(id,options={}){
    const map=dialog.q('[data-canvas-map]');map.hidden=!map.hidden;
    dialog.q('[data-diagram-action="map"]').setAttribute('aria-expanded',String(!map.hidden));paintMap(true);
   }
-  else if(action==='owner-task')L.run(async()=>{finishEdit();await saveNow();if(recordId){await dialog.close();if(!dialog.element.isConnected)await L.openTask(recordId,{details:true});}});
+  else if(action==='align-left'||action==='align-center'||action==='align-top'){
+   perform(()=>{
+    const picked=doc.nodes.filter(n=>selection.has(n.id));if(picked.length<2)return;
+    if(action==='align-left'){const x=Math.min(...picked.map(n=>n.x));picked.forEach(n=>n.x=x);}
+    else if(action==='align-center'){const cx=picked.reduce((s,n)=>s+n.x+n.width/2,0)/picked.length;picked.forEach(n=>n.x=Math.round(cx-n.width/2));}
+    else{const y=Math.min(...picked.map(n=>n.y));picked.forEach(n=>n.y=y);}
+   });
+  }
+  else if(action==='copy-outline'){
+   const text=P.write(doc);
+   Promise.resolve(navigator.clipboard?.writeText?.(text)).then(()=>L.toast('已复制文字大纲')).catch(()=>L.download((doc.title||'OneDay-大纲')+'.md',text,'text/markdown;charset=utf-8'));
+  }
+  else if(action==='import-outline'){
+   L.dialog({title:'从文字大纲更新画布',wide:true,body:'<div class="form-stack"><p class="hint">首行写标题；用「1. 步骤」「- 判断：条件」「  - 如果通过：下一步」快速建图，点击应用后同步到画布。</p><textarea class="input" rows="10" data-outline-input>'+E(P.write(doc))+'</textarea></div>',footer:'<button class="button primary" data-outline-apply>应用到画布</button>',onMount:od=>{
+    od.on('[data-outline-apply]','click',async()=>{
+     try{
+      const res=P.read(od.q('[data-outline-input]').value,doc,{findTask:name=>{const m=L.tasks().filter(t=>t['任务标题']===name);return m.length===1?L.C.id(m[0]):null;}});
+      perform(()=>{doc=res.graph;D.layout(doc,{reroute:true});selection=new Set(doc.nodes.length?[doc.nodes[0].id]:[]);selectedEdge='';});
+      fit();await od.close();L.toast('已按大纲更新画布');
+     }catch(err){od.error(err.message||err);}
+    });
+   }});
+  }
+  else if(action==='owner-task')L.run(async()=>{finishEdit();await saveNow();if(recordId){await dialog.close();if(!dialog.element.isConnected)await L.openTask(recordId,{details:true,dayContext:options.dayContext});}});
   else if(action==='people'||action==='when')editMarks(currentNode(),action);
-  else if(action==='help')L.dialog({title:'画布操作',body:'<dl class="diagram-help"><dt>任务面板</dt><dd>点击或拖入已有任务；同一任务可引用多次。手机也可以拖动右侧手柄。</dd><dt>任务节点</dt><dd>点状态完成或重开，双击打开原任务。</dd><dt>移除节点</dt><dd>只移除画布节点，原任务保留；解除引用会保留为笔记节点。</dd><dt>拖动节点</dt><dd>移动节点与它的分支；Alt 只移动当前节点</dd><dt>拖动空白 / 空格拖动</dt><dd>移动画布；双指可缩放和平移</dd><dt>Tab / Enter</dt><dd>选中节点时添加分支 / 同级</dd><dt>双击 / F2</dt><dd>编辑文字；Shift + Enter 换行</dd><dt>连接点 / 连线工具</dt><dd>拖线到空白处可选元素并继续连接，也可点连接柄再点空白。按住 Ctrl 拖线可创建备注虚线。双击连线或选中后点「插入节点」，删除插入的节点可接回原线。选中连线也可设置样式或拖动两端改接。</dd><dt>相关方 / 时间点</dt><dd>选中节点后快速标注。要放进日历时，在时间点面板选择安排。</dd><dt>自动布局 / 缩略图</dt><dd>一键整理节点，也可撤销。在缩略图上点按跳转或拖动视口框。</dd><dt>Ctrl / ⌘ Z</dt><dd>撤销画布操作；加 Shift 重做。任务状态独立保存。</dd><dt>Esc / Home</dt><dd>取消编辑、连线或选择 / 回到中心节点</dd></dl>'});
+  else if(action==='help')L.dialog({title:'画布操作',body:'<dl class="diagram-help"><dt>快速加节点</dt><dd>选中节点后单击四周「+」直接生成分支并输入文字；Tab 加子分支，Enter 加同级。</dd><dt>拖线连接</dt><dd>从节点边缘「+」拖到目标节点直接连线，拖到空白松手可选步骤/判断/里程碑。</dd><dt>编辑连线文字</dt><dd>直接双击连线即可填写文字（如「是 / 否」）。</dd><dt>框选与对齐</dt><dd>鼠标在空白处左键拖动可框选多个节点，支持一键左对齐/居中/顶对齐；拖动节点自动磁吸对齐（按住 Alt 自由微调）。</dd><dt>平移与缩放</dt><dd>鼠标滚轮、空格+拖动或中键拖动可平移画布；Ctrl / ⌘ + 滚轮缩放；手机单指拖空白平移、双指缩放。</dd><dt>任务联动</dt><dd>从「任务面板」拖入已有任务，或选中节点转成任务。移除节点不会删除原任务。</dd><dt>撤销 / 重做</dt><dd>Ctrl / ⌘ Z 撤销，Ctrl / ⌘ Shift Z 重做。</dd></dl>'});
  }
  function showDrop(source,x,y){
   const rect=stage.getBoundingClientRect(),menu=dialog.q('[data-diagram-drop]');
@@ -502,9 +575,11 @@ L.openDiagram=function(id,options={}){
   if(kind==='task'&&!taskId){dialog.q('[data-diagram-drop]').hidden=true;toggleTaskPanel(true);return;}
   const drop=pendingDrop,labels={topic:'新主题',note:'新步骤',decision:'新判断',end:'里程碑'};
   dismissDrop();
+  let createdNode=null;
   perform(()=>{
    const source=doc.nodes.find(node=>node.id===drop.id);
    const node=D.connectAtDrop(doc,{...source,port:drop.port,edgeKind:drop.remark?'relation':'flow',pattern:drop.remark?'dash':undefined},drop.pos,{nodeKind:kind,taskId,text:taskId?tasks.resolve({kind:'task',taskId}).title:labels[kind],color:source.color});
+   createdNode=node;
    source.collapsed=false;
    selection=new Set([node.id]);selectedEdge='';
    const {zoom}=doc.view,w=stage.clientWidth,h=stage.clientHeight-132;
@@ -515,10 +590,23 @@ L.openDiagram=function(id,options={}){
    }
    if(top<24||top+node.height*zoom>h-24)doc.view.y=h/2-(node.y+node.height/2)*zoom;
   });
-  stage.focus({preventScroll:true});
+  if(createdNode&&!taskId)beginEdit(createdNode.id);
+  else stage.focus({preventScroll:true});
  }
+ function clearGuides(){const g=wires?.querySelector('.diagram-snap-guides');if(g)g.innerHTML='';}
+ function paintSnapGuides(guides){const g=wires?.querySelector('.diagram-snap-guides');if(!g)return;g.innerHTML=guides.map(line=>'<line class="diagram-snap-guide" x1="'+line.x1+'" y1="'+line.y1+'" x2="'+line.x2+'" y2="'+line.y2+'"/>').join('');}
  function endGesture(event,cancel=false){
-  const g=gesture;if(!g)return;gesture=null;cancelAnimationFrame(frame);frame=null;
+  const g=gesture;if(!g)return;gesture=null;cancelAnimationFrame(frame);frame=null;clearGuides();
+  if(g.type==='marquee'){
+   const box=stage.querySelector('.diagram-marquee');if(box)box.hidden=true;
+   if(!cancel&&g.moved){
+    const x1=Math.min(g.start.x,g.end.x),x2=Math.max(g.start.x,g.end.x),y1=Math.min(g.start.y,g.end.y),y2=Math.max(g.start.y,g.end.y);
+    const next=g.additive?new Set(selection):new Set();
+    for(const n of D.visible(doc).nodes){if(n.x+n.width>=x1&&n.x<=x2&&n.y+n.height>=y1&&n.y<=y2)next.add(n.id);}
+    selection=next;selectedEdge='';paintSelection();
+   }
+   return;
+  }
   if(g.type==='move'||g.type==='resize'){if(!g.moved)return;if(cancel){doc=g.before;renderScene();}else{remember(g.before);paintPositions();syncContent();paintSelection();}}
   else if(g.type==='reconnect'){
    const hit=cancel?null:document.elementFromPoint(event.clientX,event.clientY),target=hit?.closest('[data-node-id]');
@@ -526,7 +614,7 @@ L.openDiagram=function(id,options={}){
    wires.querySelector('.diagram-connection-preview').setAttribute('hidden','');
    if(g.moved&&target&&stage.contains(target)&&!hit.closest('[data-diagram-ui]')){
     const edge=currentEdge(),id=target.dataset.nodeId,port=hit.closest('[data-port]')?.dataset.port;
-    if(edge&&(id!==edge[g.endpoint]||port))perform(()=>D.reconnect(doc,edge,g.endpoint,id,port||'auto',taskEditor?doc.nodes[0]?.id:undefined));
+    if(edge&&(id!==edge[g.endpoint]||port))perform(()=>D.reconnect(doc,edge,g.endpoint,id,port||'auto',(taskEditor||taskCanvas)?doc.nodes[0]?.id:undefined));
    }
   }
   else if(g.type==='connect'){
@@ -542,7 +630,7 @@ L.openDiagram=function(id,options={}){
     }else if(!target&&moved&&hit&&stage.contains(hit)&&!hit.closest('[data-diagram-ui]')){
      showDrop(source,event.clientX,event.clientY);
     }else if(!moved){
-     linkStart=source;tool='connect';paintSelection();
+     quickBranch(g.id,g.port);
     }
    }
   }
@@ -579,7 +667,7 @@ L.openDiagram=function(id,options={}){
   if(pointers.size>2)return;
   finishEdit();const nodeEl=event.target.closest('[data-node-id]'),edgeEl=event.target.closest('[data-edge-id]'),port=event.target.closest('[data-port]'),p=point(event.clientX,event.clientY);
   stage.focus({preventScroll:true});
-  if(space||event.button===1){gesture={type:'pan',view:{...doc.view},client:{x:event.clientX,y:event.clientY}};}
+  if(space||event.button===1||tool==='pan'){gesture={type:'pan',view:{...doc.view},client:{x:event.clientX,y:event.clientY}};}
   else if(event.target.closest('[data-edge-endpoint]')){
    const endpoint=event.target.closest('[data-edge-endpoint]').dataset.edgeEndpoint;
    const {start,end}=D.geometry(D.visible(doc),currentEdge());
@@ -591,9 +679,13 @@ L.openDiagram=function(id,options={}){
    if(port){gesture={type:'connect',id,port:port.dataset.port,x:event.clientX,y:event.clientY,remark:event.ctrlKey};linkStart=null;}
    else if(event.target.closest('.diagram-resize')){gesture={type:'resize',id,start:p,before:copy(doc),width:node.width,height:node.height};}
    else if(tool==='connect'){pointers.delete(event.pointerId);connectTo(id);event.preventDefault();return;}
-   else{if(event.shiftKey||multiSelect){pointers.delete(event.pointerId);selection.has(id)?selection.delete(id):selection.add(id);selectedEdge='';paintSelection();event.preventDefault();return;}if(!selection.has(id))selection=new Set([id]);selectedEdge='';const ids=new Set(selection);if(!event.altKey)for(const selected of selection)for(const child of D.descendants(doc,selected))ids.add(child);gesture={type:'move',start:p,before:copy(doc),positions:doc.nodes.filter(n=>ids.has(n.id)).map(n=>({id:n.id,x:n.x,y:n.y}))};paintSelection();}
+   else{if(event.shiftKey||multiSelect){pointers.delete(event.pointerId);selection.has(id)?selection.delete(id):selection.add(id);selectedEdge='';paintSelection();event.preventDefault();return;}if(!selection.has(id))selection=new Set([id]);selectedEdge='';const ids=new Set(selection);if(!event.altKey)for(const selected of selection)for(const child of D.descendants(doc,selected))ids.add(child);gesture={type:'move',primaryId:id,movedIds:ids,start:p,before:copy(doc),positions:doc.nodes.filter(n=>ids.has(n.id)).map(n=>({id:n.id,x:n.x,y:n.y}))};paintSelection();}
   }else if(tool==='connect'&&linkStart&&!edgeEl){gesture={type:'drop-tap',source:linkStart,x:event.clientX,y:event.clientY};}
   else if(edgeEl){pointers.delete(event.pointerId);selectedEdge=edgeEl.dataset.edgeId;selection.clear();linkStart=null;paintSelection();event.preventDefault();return;}
+  else if(event.pointerType==='mouse'){
+   if(!event.shiftKey){selection.clear();selectedEdge='';linkStart=null;paintSelection();}
+   gesture={type:'marquee',start:p,end:p,clientStart:{x:event.clientX,y:event.clientY},moved:false,additive:event.shiftKey};
+  }
   else{selection.clear();selectedEdge='';linkStart=null;paintSelection();gesture={type:'pan',view:{...doc.view},client:{x:event.clientX,y:event.clientY}};}
   stage.setPointerCapture(event.pointerId);event.preventDefault();
  }
@@ -612,11 +704,41 @@ L.openDiagram=function(id,options={}){
   if(g.type==='pinch'){if(pointers.size<2)return;const p=[...pointers.values()],rect=stage.getBoundingClientRect();doc.view.zoom=Math.max(.2,Math.min(3,g.view.zoom*Math.hypot(p[1].x-p[0].x,p[1].y-p[0].y)/Math.max(1,g.distance)));doc.view.x=(p[0].x+p[1].x)/2-rect.left-g.anchor.x*doc.view.zoom;doc.view.y=(p[0].y+p[1].y)/2-rect.top-g.anchor.y*doc.view.zoom;paintView();return;}
   if(g.type==='pan'){doc.view.x=g.view.x+event.clientX-g.client.x;doc.view.y=g.view.y+event.clientY-g.client.y;paintView();return;}
   const p=point(event.clientX,event.clientY);
+  if(g.type==='marquee'){
+   g.end=p;
+   if(!g.moved&&Math.hypot(event.clientX-g.clientStart.x,event.clientY-g.clientStart.y)<5)return;
+   g.moved=true;
+   const rect=stage.getBoundingClientRect(),box=stage.querySelector('.diagram-marquee');
+   if(box){
+    const l=Math.min(g.clientStart.x,event.clientX)-rect.left,t=Math.min(g.clientStart.y,event.clientY)-rect.top;
+    box.hidden=false;Object.assign(box.style,{left:l+'px',top:t+'px',width:Math.abs(event.clientX-g.clientStart.x)+'px',height:Math.abs(event.clientY-g.clientStart.y)+'px'});
+   }
+   return;
+  }
   if(g.type==='move'||g.type==='resize'){
    if(!g.moved&&Math.hypot(p.x-g.start.x,p.y-g.start.y)*doc.view.zoom<4)return;
    g.moved=true;
   }
-  if(g.type==='move'){for(const initial of g.positions){const node=doc.nodes.find(n=>n.id===initial.id);node.x=initial.x+p.x-g.start.x;node.y=initial.y+p.y-g.start.y;}}
+  if(g.type==='move'){
+   let dx=p.x-g.start.x,dy=p.y-g.start.y;
+   const guides=[];
+   const primaryInit=g.positions.find(pos=>pos.id===g.primaryId)||g.positions[0],primaryNode=doc.nodes.find(n=>n.id===primaryInit.id);
+   if(primaryNode&&!event.altKey){
+    const threshold=6/doc.view.zoom,px=primaryInit.x+dx,py=primaryInit.y+dy,pw=primaryNode.width,ph=primaryNode.height;
+    const xChecks=[[px,0],[px+pw/2,pw/2],[px+pw,pw]],yChecks=[[py,0],[py+ph/2,ph/2],[py+ph,ph]];
+    let bestDx=Infinity,snapXLine=null,bestDy=Infinity,snapYLine=null;
+    for(const other of D.visible(doc).nodes){
+     if(g.movedIds.has(other.id)||other.kind==='group')continue;
+     const ox=[other.x,other.x+other.width/2,other.x+other.width],oy=[other.y,other.y+other.height/2,other.y+other.height];
+     for(const [val,off] of xChecks)for(const t of ox){const diff=t-val;if(Math.abs(diff)<=threshold&&Math.abs(diff)<Math.abs(bestDx)){bestDx=diff;snapXLine={x1:t,x2:t,y1:Math.min(py,other.y)-24,y2:Math.max(py+ph,other.y+other.height)+24};}}
+     for(const [val,off] of yChecks)for(const t of oy){const diff=t-val;if(Math.abs(diff)<=threshold&&Math.abs(diff)<Math.abs(bestDy)){bestDy=diff;snapYLine={y1:t,y2:t,x1:Math.min(px,other.x)-24,x2:Math.max(px+pw,other.x+other.width)+24};}}
+    }
+    if(Number.isFinite(bestDx)){dx+=bestDx;guides.push(snapXLine);}
+    if(Number.isFinite(bestDy)){dy+=bestDy;guides.push(snapYLine);}
+   }
+   for(const initial of g.positions){const node=doc.nodes.find(n=>n.id===initial.id);node.x=initial.x+dx;node.y=initial.y+dy;}
+   paintSnapGuides(guides);
+  }
   else if(g.type==='resize'){const node=doc.nodes.find(n=>n.id===g.id);node.width=Math.max(node.kind==='task'?180:100,Math.min(1000,g.width+p.x-g.start.x));node.height=Math.max(node.kind==='group'?160:node.kind==='task'?96:node.shape==='diamond'?80:44,Math.min(1200,g.height+p.y-g.start.y));}
   else if(g.type==='connect'||g.type==='reconnect'){
    if(!g.moved&&Math.hypot(event.clientX-g.x,event.clientY-g.y)<6)return;
@@ -642,6 +764,7 @@ L.openDiagram=function(id,options={}){
   const input=event.target.matches('input,textarea,select')||event.target.isContentEditable;
   const mod=event.ctrlKey||event.metaKey;
   if(mod&&event.key.toLowerCase()==='s'){event.preventDefault();event.stopPropagation();const wasEditing=!!editing;act('save');if(wasEditing)stage.focus({preventScroll:true});return;}
+  if(taskEditor&&!recordId&&mod&&event.key==='Enter'){event.preventDefault();event.stopPropagation();act('save');return;}
   if(editing&&event.target.matches('.diagram-text-editor')){
    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finishEdit(true);stage.focus({preventScroll:true});}
    else if(event.key==='Enter'&&!event.shiftKey||event.key==='Tab'){event.preventDefault();event.stopPropagation();const id=editing.id;finishEdit();selection=new Set([id]);if(event.key==='Tab')add('child');else stage.focus({preventScroll:true});}return;
@@ -711,6 +834,8 @@ L.openDiagram=function(id,options={}){
   if(closed)markup=(completed?control('completion-date','改完成日期'):'')+control('reopen','重新打开');
   else{
    markup=control('unassigned','待分配')+control('today','今天')+control('date','选日期');
+   if(task&&L.store.schemaHasTaskField?.('最后期限')){const dl=L.C.day(task['最后期限']);markup+=control('deadline',dl?'截止 · '+dl.slice(5):'设截止日');}
+   if(task){const tags=L.tags(recordId),kids=L.tasks().filter(k=>k['父任务ID']===recordId);markup+=control('tags',tags.length?'标签('+tags.length+')':'标签');markup+=control('time',L.C.duration(L.time(recordId).doing));if(kids.length)markup+=control('subtasks','子任务 '+kids.filter(k=>k['任务状态']==='完成').length+'/'+kids.length);else markup+=control('add-subtask','+子任务');}
    if(task&&when<=today)markup+=L.C.progressDays(task).includes(when)?control('edit-progress','编辑推进'):control('worked','推进了');
    const next=task&&L.stepFor(task);
    markup+=control('step',next?'下一步 · '+E(next.text.slice(0,18)):'写下一步');
@@ -744,6 +869,28 @@ L.openDiagram=function(id,options={}){
     },e.currentTarget));
    }});return;
   }
+  if(action==='deadline'){
+   const dl=C.day(task?.['最后期限']);
+   L.dialog({title:'设置截止日',body:'<label class="form-label">最后期限<input class="input" type="date" value="'+E(dl)+'" data-task-deadline></label>',footer:(dl?'<button class="button" data-clear-deadline>清除</button>':'')+'<button class="button primary" data-save-deadline>保存</button>',onMount:d=>{
+    const apply=async value=>{if(value&&!C.validDate(value))return d.error('请选择有效日期');await L.store.patch('tasks',recordId,{'最后期限':{date:value||null}},task);await d.close();paintTaskPlanActions();L.toast(value?'截止日已设为 '+value:'已清除截止日');};
+    d.on('[data-save-deadline]','click',e=>L.run(()=>apply(d.q('[data-task-deadline]').value),e.currentTarget));
+    d.on('[data-clear-deadline]','click',e=>L.run(()=>apply(''),e.currentTarget));
+   }});return;
+  }
+  if(action==='tags')return L.openTags(recordId);
+  if(action==='time')return L.openTimeDetail(recordId);
+  if(action==='add-subtask')return L.newTaskDialog({parent:recordId});
+  if(action==='subtasks'){
+   const kids=L.sort(L.tasks().filter(k=>k['父任务ID']===recordId));
+   L.dialog({title:'子任务 ('+kids.filter(k=>k['任务状态']==='完成').length+'/'+kids.length+')',body:'<div class="form-stack">'+(kids.map(k=>'<div class="subtask-row"><button class="subtask-check '+(k['任务状态']==='完成'?'done':'')+'" data-sub-toggle="'+E(C.id(k))+'" aria-label="切换子任务状态">'+(k['任务状态']==='完成'?'✓':'')+'</button><button class="sub-title '+(k['任务状态']==='完成'?'done':'')+'" data-sub-open="'+E(C.id(k))+'">'+E(k['任务标题'])+'</button></div>').join('')||'<p class="hint">暂无子任务</p>')+'</div>',footer:'<button class="button primary" data-sub-add>'+icon('plus',14)+'添加子任务</button>',onMount:d=>{
+    d.on('[data-sub-add]','click',async()=>{await d.close();L.newTaskDialog({parent:recordId});});
+    d.element.addEventListener('click',e=>{
+     const tog=e.target.closest('[data-sub-toggle]'),op=e.target.closest('[data-sub-open]');
+     if(tog){const k=L.find(tog.dataset.subToggle);if(k)L.run(async()=>{await L.changeStatus(C.id(k),k['任务状态']==='完成'?C.STATUS[0]:'完成');await d.close();taskPlanAction('subtasks');},tog);}
+     else if(op){d.close();L.openTask(op.dataset.subOpen);}
+    });
+   }});return;
+  }
   if(action==='step'||action==='follow'){
    finishEdit();await saveNow();if(!recordId)return;
    if(action==='step')return L.openNextStep(recordId);
@@ -769,17 +916,18 @@ L.openDiagram=function(id,options={}){
   button('child','分支','mind')+button('sibling','同级','subtask')+
   D.NODE_KINDS.map(kind=>button('node-'+kind,D.NODE_LABELS[kind],nodeIcons[kind])).join('')+'</div></details>';
  const moreMenu='<details class="diagram-export"><summary aria-label="更多画布工具" title="更多画布工具">'+icon('dots')+'<span>更多</span></summary><div class="diagram-export-menu">'+
-  button('tasks','任务面板','check','aria-pressed="false"')+button('layout-mindmap','横向展开','mind')+button('layout-flowchart','纵向排列','flow')+
+  button('layout-mindmap','横向导图','mind')+button('layout-flowchart','纵向流程','flow')+
+  button('import-outline','从文字大纲生成','edit')+button('copy-outline','复制文字大纲','copy')+
   button('svg','SVG 矢量图','image')+button('png','PNG 图片','image')+button('json','可编辑 JSON','download')+button('help','操作帮助','help')+'</div></details>';
  const toolbar='<div class="diagram-toolbar"><div class="diagram-tool-group">'+
-  '<button class="diagram-button" data-diagram-tool="select" aria-label="选择和移动" title="选择和移动" aria-pressed="true">'+icon('pointer')+'<span>选择</span></button>'+
-  button('multi-select','多选','check','aria-pressed="false"')+
+  '<button class="diagram-button" data-diagram-tool="select" aria-label="选择和框选" title="选择 / 拖空白框选" aria-pressed="true">'+icon('pointer')+'<span>选择</span></button>'+
+  '<button class="diagram-button" data-diagram-tool="pan" aria-label="平移画布" title="拖动画布视角" aria-pressed="false">'+icon('hand')+'<span>平移</span></button>'+
   '<button class="diagram-button" data-diagram-tool="connect" aria-label="连接两个节点" title="连接两个节点" aria-pressed="false">'+icon('connect')+'<span>连线</span></button></div>'+
-  '<div class="diagram-tool-group">'+addMenu+button('layout','自动布局','arrange')+'</div>'+
-  '<div class="diagram-tool-group diagram-toolbar-end">'+button('undo','撤销','undo')+button('redo','重做','redo')+moreMenu+'</div></div>';
- const dropMenu='<div class="diagram-drop" data-diagram-drop data-diagram-ui hidden><strong>连接到</strong><div>'+[['note','步骤'],['topic','想法'],['decision','判断'],['end','里程碑'],['task','引用待办'],['cancel','取消']].map(([kind,label])=>'<button type="button" class="button" data-drop-kind="'+kind+'">'+icon(nodeIcons[kind]||'x',18)+label+'</button>').join('')+'</div></div>';
+  '<div class="diagram-tool-group">'+button('child','+分支','mind')+addMenu+button('layout','自动布局','arrange')+'</div>'+
+  '<div class="diagram-tool-group diagram-toolbar-end">'+button('undo','撤销','undo')+button('redo','重做','redo')+button('tasks','任务','check','aria-pressed="false"')+moreMenu+'</div></div>';
+ const dropMenu='<div class="diagram-drop" data-diagram-drop data-diagram-ui hidden><strong>连接到</strong><div>'+[['note','步骤'],['topic','主题'],['decision','判断'],['end','里程碑'],['task','引用待办'],['cancel','取消']].map(([kind,label])=>'<button type="button" class="button" data-drop-kind="'+kind+'">'+icon(nodeIcons[kind]||'x',18)+label+'</button>').join('')+'</div></div>';
  const library='<aside class="diagram-task-library" aria-label="任务面板" hidden><header><strong data-diagram-library-title>任务</strong>'+button('close-tasks','收起任务面板','x')+'</header><input type="search" class="input" data-diagram-task-search aria-label="搜索任务" placeholder="搜索任务"><div class="diagram-task-list" data-diagram-task-list></div><footer><span data-diagram-library-count></span>'+button('node-task','新建任务','plus')+'</footer></aside>';
- dialog=L.dialog({title:taskEditor?(recordId?'编辑任务':'新建任务'):'画布',wide:true,body:'<div class="diagram-draft" data-diagram-draft></div><div data-canvas-schedule-conflict hidden></div>'+planStart+toolbar+'<div class="diagram-workspace">'+library+'<div class="diagram-stage" tabindex="0" role="application" aria-label="画布，双击节点编辑，拖动空白移动画布"><div class="diagram-world"><svg class="diagram-wires" width="1" height="1" aria-hidden="true"></svg><div class="diagram-nodes"></div><div class="diagram-edge-handles" hidden><button type="button" data-edge-endpoint="from" tabindex="-1" aria-label="拖动连线起点" title="拖动连线起点"></button><button type="button" data-edge-endpoint="to" tabindex="-1" aria-label="拖动连线终点" title="拖动连线终点"></button></div><div class="diagram-editors"></div></div><div class="diagram-empty" data-diagram-empty data-diagram-ui hidden>'+button('add','添加第一个节点','plus')+'</div><div class="diagram-properties" data-diagram-properties data-diagram-ui hidden></div>'+dropMenu+'<div class="diagram-map" data-canvas-map data-diagram-ui hidden><svg preserveAspectRatio="none" aria-label="画布缩略图"></svg></div><div class="diagram-zoom-controls" data-diagram-ui>'+button('zoom-out','缩小','minus')+'<button class="diagram-zoom-value" data-diagram-action="fit" data-diagram-zoom title="适合画布">100%</button>'+button('zoom-in','放大','plus')+button('fit','适合画布','fit')+button('map','缩略图','mind','aria-expanded="false"')+'</div><div class="diagram-stage-footer" data-diagram-ui><span data-diagram-count></span></div></div></div>'+(taskEditor?'</section></div>':''),
+ dialog=L.dialog({title:taskEditor?(recordId?'编辑任务':'新建任务'):'画布',wide:true,body:'<div class="diagram-draft" data-diagram-draft></div><div data-canvas-schedule-conflict hidden></div>'+planStart+toolbar+'<div class="diagram-workspace">'+library+'<div class="diagram-stage" tabindex="0" role="application" aria-label="画布，双击节点或连线编辑，拖空白框选"><div class="diagram-world"><svg class="diagram-wires" width="1" height="1" aria-hidden="true"></svg><div class="diagram-nodes"></div><div class="diagram-edge-handles" hidden><button type="button" data-edge-endpoint="from" tabindex="-1" aria-label="拖动连线起点" title="拖动连线起点"></button><button type="button" data-edge-endpoint="to" tabindex="-1" aria-label="拖动连线终点" title="拖动连线终点"></button></div><div class="diagram-editors"></div></div><div class="diagram-marquee" hidden></div><div class="diagram-empty" data-diagram-empty data-diagram-ui hidden>'+button('add','添加第一个节点','plus')+'</div><div class="diagram-properties" data-diagram-properties data-diagram-ui hidden></div>'+dropMenu+'<div class="diagram-map" data-canvas-map data-diagram-ui hidden><svg preserveAspectRatio="none" aria-label="画布缩略图"></svg></div><div class="diagram-zoom-controls" data-diagram-ui>'+button('zoom-out','缩小','minus')+'<button class="diagram-zoom-value" data-diagram-action="fit" data-diagram-zoom title="适合画布">100%</button>'+button('zoom-in','放大','plus')+button('fit','适合画布','fit')+button('map','缩略图','mind','aria-expanded="false"')+'</div><div class="diagram-stage-footer" data-diagram-ui><span data-diagram-count></span></div></div></div>'+(taskEditor?'</section></div>':''),
   onClose:async()=>{if(taskEditor&&!recordId&&!creationFlight&&!creationSubmitted){
    await attachmentBuffer?.whenReady();
    finishEdit();const nonempty=!!P.titleOf(doc.description,'')||doc.nodes.length>1;
@@ -841,7 +989,7 @@ L.openDiagram=function(id,options={}){
      L.run(async()=>{
       if(field==='mode')await L.setTaskDayMode(recordId,value);
       if(field==='priority')await L.store.patch('tasks',recordId,{'优先级':{select:value}},task);
-      if(field==='area')await L.store.patch('tasks',recordId,{'任务归属':{text:value}},task);
+      if(field==='area'){if(L.taskAreas.includes(value))L.save?.('lastTaskArea',value);await L.store.patch('tasks',recordId,{'任务归属':{text:value}},task);}
       paintTaskPlanActions();
      },button);
     });
@@ -851,7 +999,7 @@ L.openDiagram=function(id,options={}){
    if(taskCanvas)schedulePrompt=L.createSchedulePrompt(d,'[data-canvas-schedule-conflict]');
    unregister=L.registerDraftSource({flushLocal(){syncContent(false);return session?session.flushLocal():creation?.flushLocal()!==false;},isDirty:()=>!!creationFlight||!!creation?.dirty||!!session?.dirty});
    renderScene();unsubscribe=L.store.subscribe(()=>{refreshTasks();if(taskEditor)paintTaskPlanActions();});requestAnimationFrame(()=>{
-    if(taskEditor&&stage.clientWidth){
+    if(stage.clientWidth){
       if(jumpNode){
        stage.focus({preventScroll:true});
        const {x,y,width,height}=jumpNode,view=doc.view;
@@ -862,9 +1010,9 @@ L.openDiagram=function(id,options={}){
         view.x=w/2-(x+width/2)*view.zoom;view.y=h/2-(y+height/2)*view.zoom;paintView();
        }
       }else if(!row||doc.view.x===0&&doc.view.y===0&&doc.view.zoom===1)fit();
+      if(!taskEditor){stage.focus({preventScroll:true});if(!note&&!row)syncContent();}
       canvasShown=true;
-     }else if(taskEditor)return;
-    else{if(!row||doc.view.x===0&&doc.view.y===0&&doc.view.zoom===1)fit();stage.focus({preventScroll:true});if(!note)syncContent();}
+     }
    });
    resizeObserver=new ResizeObserver(()=>{miniBounds=null;if(editing){const node=doc.nodes.find(n=>n.id===editing.id),r=stage.getBoundingClientRect();doc.view.x=r.width/2-(node.x+node.width/2)*doc.view.zoom;doc.view.y=Math.max(55,(r.height-100)/2)-(node.y+node.height/2)*doc.view.zoom;}paintView();});resizeObserver.observe(stage);
    const map=d.q('[data-canvas-map] svg');let mapPointer=null,mapOffset={x:0,y:0};
@@ -888,19 +1036,19 @@ L.openDiagram=function(id,options={}){
    map.addEventListener('lostpointercapture',e=>{if(e.pointerId===mapPointer){mapPointer=null;syncContent();}});
    stage.addEventListener('pointerdown',onPointerDown);stage.addEventListener('pointermove',onPointerMove);stage.addEventListener('pointerup',e=>{pointers.delete(e.pointerId);endGesture(e);});stage.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);endGesture(e,true);});
    stage.addEventListener('lostpointercapture',e=>{if(pointers.has(e.pointerId)){pointers.delete(e.pointerId);endGesture(e,true);}});
-   stage.addEventListener('wheel',e=>{if(e.target.closest('[data-diagram-ui],textarea'))return;e.preventDefault();finishEdit();if(e.ctrlKey||e.metaKey||!e.deltaX&&Math.abs(e.deltaY)>=40){zoomAt(doc.view.zoom*Math.exp(-e.deltaY*.002),e.clientX,e.clientY);}else{doc.view.x-=e.deltaX;doc.view.y-=e.deltaY;paintView();}clearTimeout(timer);timer=setTimeout(()=>syncContent(),250);},{passive:false});
+   stage.addEventListener('wheel',e=>{if(e.target.closest('[data-diagram-ui],textarea'))return;e.preventDefault();finishEdit();if(e.ctrlKey||e.metaKey){zoomAt(doc.view.zoom*Math.exp(-e.deltaY*.002),e.clientX,e.clientY);}else{doc.view.x-=e.deltaX;doc.view.y-=e.deltaY;paintView();}clearTimeout(timer);timer=setTimeout(()=>syncContent(),250);},{passive:false});
    stage.addEventListener('dblclick',e=>{
     const target=document.elementFromPoint(e.clientX,e.clientY);
-    if(locked||!target||target.closest('[data-diagram-ui],textarea,[data-port],[data-edge-endpoint]'))return;
+    if(locked||!target||target.closest('[data-diagram-ui],textarea,input,[data-port],[data-edge-endpoint]'))return;
     const node=target.closest('[data-node-id]'),edge=target.closest('[data-edge-id]');
     if(node)beginEdit(node.dataset.nodeId);
-    else if(edge)insertOnEdge(edge.dataset.edgeId);
+    else if(edge)beginEdgeEdit(edge.dataset.edgeId);
     else add('node',point(e.clientX,e.clientY));
    });
    stage.addEventListener('contextmenu',e=>{if(!e.target.matches('input,textarea')&&!e.target.isContentEditable)e.preventDefault();});
    d.q('.diagram-task-library').addEventListener('pointerdown',onTaskDrag);d.element.addEventListener('pointermove',onTaskDrag);d.element.addEventListener('pointerup',onTaskDrag);d.element.addEventListener('pointercancel',onTaskDrag);
    d.on('[data-diagram-task-search]','input',e=>{taskSearch=e.target.value;paintTaskLibrary();});
-   d.element.addEventListener('keydown',onKey);d.element.addEventListener('keyup',e=>{if(e.key===' '){space=false;stage.classList.remove('panning');}});window.addEventListener('blur',onWindowBlur);
+   d.element.addEventListener('keydown',onKey);d.element.addEventListener('keyup',e=>{if(e.key===' '){space=false;stage.classList.toggle('panning',tool==='pan');}});window.addEventListener('blur',onWindowBlur);
    d.element.addEventListener('pointerdown',e=>{
     for(const menu of d.qa('.diagram-export[open],.diagram-more[open]'))if(!menu.contains(e.target))menu.open=false;
    },true);
@@ -939,9 +1087,9 @@ L.openDiagram=function(id,options={}){
     else if(e.target.matches('[data-diagram-category]')){category=value;syncContent();}
    });
    d.on('[data-diagram-title]','focus',()=>{titleBefore=copy(doc);});
-   d.on('[data-diagram-title]','input',e=>{if(locked)return;doc.title=e.target.value.trim()||(taskEditor?'未命名任务':'未命名图示');
-    if(taskEditor){const node=doc.nodes[0];node.text=doc.title;nodeElements.get(node.id).querySelector('.diagram-node-label').textContent=doc.title;
-     if(descriptionError){descriptionInput.value=descriptionInput.value.replace(/^[^\n]*/,'# '+doc.title);doc.description=descriptionInput.value;}}
+   d.on('[data-diagram-title]','input',e=>{if(locked)return;doc.title=e.target.value.trim()||(taskCanvas?'未命名任务':'未命名图示');
+    if(taskCanvas&&doc.nodes[0]){const node=doc.nodes[0];node.text=doc.title;const lbl=nodeElements.get(node.id)?.querySelector('.diagram-node-label');if(lbl)lbl.textContent=doc.title;
+     if(taskEditor&&descriptionError){descriptionInput.value=descriptionInput.value.replace(/^[^\n]*/,'# '+doc.title);doc.description=descriptionInput.value;}}
     syncContent();
    });
    d.on('[data-diagram-title]','blur',e=>{if(titleBefore)remember(titleBefore);titleBefore=null;e.target.value=doc.title;});

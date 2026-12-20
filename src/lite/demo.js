@@ -2,7 +2,7 @@
 (function(){'use strict';window.__ONEDAY_LOCAL__=true;const KEY='oneday.lite.v1.local-data',ids={tasks:'oneday-tasks',logs:'oneday-logs',tags:'oneday-tags',links:'oneday-links',notes:'oneday-notes',sets:'oneday-sets',cal:'oneday-cal'},keys=Object.keys(ids),copy=o=>JSON.parse(JSON.stringify(o));let listeners=[];
 const ago=m=>new Date(Date.now()-m*60000).toISOString(),date=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
 function seed(){const task=(i,title,status,days,clock,minutes,body,priority='中')=>{const t={_id:'lite-t'+i,'任务标题':title,'任务类型':'主任务','任务状态':status,'优先级':priority,'任务详情':body,'任务进度':status==='完成'?100:0,'创建时间':ago(5*1440+i*5),'状态开始时间':ago(minutes||60),'回收站':false};if(days!==null){t['计划开始时间']=date(days)+'T'+(clock||'00:00')+':00Z';t['计划截止时间']=date(days)+'T'+(clock?String(Number(clock.split(':')[0])+1).padStart(2,'0')+':'+clock.split(':')[1]:'23:59')+':00Z';}if(status==='完成')t['状态结束时间']=ago(minutes);return t;};const tasks=[
- task(1,'把产品方案打磨到可讨论的版本','进行中',0,'10:00',12,'先把问题讲清楚，再讨论解决办法。\n\n## 这一次，做到这些\n- [x] 梳理现有使用场景\n- [ ] 画出最重要的一条用户路径\n- [ ] 写下需要伙伴一起确认的三个问题\n\n> 不追求一次写完，只要比昨天更清楚一点。','高'),
+ task(1,'把产品方案打磨到可讨论的版本','进行中',0,'10:00',12,'把产品方案打磨到可讨论的版本\n\n- [x] 梳理现有使用场景 @小林 ('+date(0)+')\n  > 结果：确定先解决界面过挤与结构化记事\n  - [x] 核对手机端入口 ('+date(0)+')\n  - [?] 等设计稿反馈 @阿陈 ('+date(0)+')\n- [~] 画出最重要的一条用户路径 ('+date(0)+')\n- [ ] 写下需要伙伴一起确认的三个问题','高'),
  task(2,'读完收藏的那篇访谈','收集（未开始）',0,'15:00',240,'读完后，记下一句真正想留下的话。','低'),
  task(3,'整理这一周的零散记录','暂停',0,null,95,'把相关的便签连到对应任务。不重要的先归档，不着急删除。'),
  task(4,'确认下一次伙伴交流的议题','完成',0,'09:00',120,'已确认三项议题，邀请已发出。'),

@@ -62,11 +62,23 @@ L.openCalendarWeather=function(){
 L.openDayEvents=function(date){
  let editing=null;
  const dialog=L.dialog({title:date+' · 特殊事件',body:'<div class="form-stack"><div data-day-event-list></div><form class="form-stack" data-event-form><label class="form-label">事件名称<input class="input" maxlength="100" placeholder="例如 小林生日" required data-event-title></label><label class="form-label">类型<select class="input" data-event-type><option>特殊事件</option><option>生日</option></select></label><label class="row"><input type="checkbox" data-event-repeat> 每年重复</label><div class="row"><button type="submit" class="button primary" data-event-save>添加事件</button><button type="button" class="button" data-event-reset hidden>取消编辑</button></div></form></div>',onMount:d=>{
-  const paint=()=>{d.q('[data-day-event-list]').innerHTML=L.userDayEvents(date).map(row=>'<div class="day-event-record"><div><strong>'+E(row['标记标题'])+'</strong><small>'+E(row['标记类型'])+(row['每年重复']?' · 每年重复':'')+'</small></div><button class="button" data-event-edit="'+E(C.id(row))+'">编辑</button></div>').join('')||'<p class="hint">这天还没有手动事件。</p>';};
+  const paint=()=>{d.q('[data-day-event-list]').innerHTML=L.userDayEvents(date).map(row=>'<div class="day-event-record"><div><strong>'+E(row['标记标题'])+'</strong><small>'+E(row['标记类型'])+(row['每年重复']?' · 每年重复':'')+'</small></div><div class="row"><button type="button" class="button" data-event-edit="'+E(C.id(row))+'">编辑</button><button type="button" class="button danger-text" data-event-delete="'+E(C.id(row))+'">删除</button></div></div>').join('')||'<p class="hint">这天还没有手动事件。</p>';};
   const edit=row=>{editing=row;d.q('[data-event-title]').value=row?.['标记标题']||'';d.q('[data-event-type]').value=row?.['标记类型']||'特殊事件';d.q('[data-event-repeat]').checked=!!row?.['每年重复'];d.q('[data-event-save]').textContent=row?'保存修改':'添加事件';d.q('[data-event-reset]').hidden=!row;};
   d.on('[data-event-reset]','click',()=>edit(null));
   d.on('[data-event-type]','change',e=>{if(e.target.value==='生日')d.q('[data-event-repeat]').checked=true;});
-  d.element.addEventListener('click',e=>{const b=e.target.closest('[data-event-edit]');if(b){edit(L.store.get('cal',b.dataset.eventEdit));d.q('[data-event-title]').focus();}});
+  d.element.addEventListener('click',e=>{
+   const b=e.target.closest('[data-event-edit]');
+   if(b){edit(L.store.get('cal',b.dataset.eventEdit));d.q('[data-event-title]').focus();return;}
+   const del=e.target.closest('[data-event-delete]');
+   if(del)L.run(async()=>{
+    const id=del.dataset.eventDelete,row=L.store.get('cal',id);
+    if(!row)return;
+    if(!await L.confirm('删除事件','确定删除「'+(row['标记标题']||'该事件')+'」吗？','删除',true))return;
+    await L.store.remove('cal',id);
+    if(editing&&C.id(editing)===id)edit(null);
+    paint();L.render();L.toast('事件已删除');
+   },del);
+  });
   d.on('[data-event-form]','submit',e=>{
    e.preventDefault();L.run(async()=>{
     const title=d.q('[data-event-title]').value.trim(),type=d.q('[data-event-type]').value;

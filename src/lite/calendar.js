@@ -69,7 +69,23 @@
    if(days.at(-1).slice(0,7)!==days[0].slice(0,7))L.loadCalendarWeather?.(ds);
    if(days.at(-1).slice(0,7)!==ds.slice(0,7))L.loadCalendarWeather?.(days.at(-1));
    const reviews=new Set(rows.map(t=>C.reviewOf(t)?.date).filter(Boolean));
-   const cells=days.map((date,index)=>{const start=new Date(date+'T00:00:00').getTime(),end=new Date(C.plusDays(date,1)+'T00:00:00').getTime(),sum=C.summary(L.tasks(),L.store.data.logs,Date.now(),[start,end]),ms=sum.unique,pct=Math.max(0,Math.min(100,ms/(8*60*60*1000)*100)),timed=new Set(sum.rows.map(row=>C.id(row.task)));
+   const now=Date.now(),monthBounds=days.map(date=>({date,start:new Date(date+'T00:00:00').getTime(),end:new Date(C.plusDays(date,1)+'T00:00:00').getTime(),intervals:[],timed:new Set()}));
+   const logsByTask=new Map();
+   for(const log of L.store.data.logs){const tid=log['任务ID'];if(!tid)continue;if(!logsByTask.has(tid))logsByTask.set(tid,[]);logsByTask.get(tid).push(log);}
+   const rangeStart=monthBounds[0].start,rangeEnd=monthBounds.at(-1).end;
+   for(const task of L.tasks()){
+    const tid=C.id(task),time=C.taskTime(task,logsByTask.get(tid)||[],now,[rangeStart,rangeEnd]);
+    if(!time.intervals.length)continue;
+    for(const [a,b] of time.intervals){
+     for(const bucket of monthBounds){
+      if(b<=bucket.start)break;
+      if(a>=bucket.end)continue;
+      const lo=Math.max(a,bucket.start),hi=Math.min(b,bucket.end);
+      if(hi>lo){bucket.intervals.push([lo,hi]);bucket.timed.add(tid);}
+     }
+    }
+   }
+   const cells=monthBounds.map(({date,intervals,timed},index)=>{const merged=C.merge(intervals),ms=merged.reduce((s,v)=>s+v[1]-v[0],0),pct=Math.max(0,Math.min(100,ms/(8*60*60*1000)*100));
     const dayTasks=rows.filter(t=>planning?C.dayLane(t,date,today,timed.has(C.id(t))):C.onDay(t,date)),count=dayTasks.length;
     const personal=dayTasks.filter(t=>t['任务归属']==='个人').length,work=dayTasks.filter(t=>t['任务归属']==='工作').length,unknown=count-personal-work;
     const areaText=[personal+' 项个人',work+' 项工作',unknown&&unknown+' 项未分类'].filter(Boolean).join('，');

@@ -222,3 +222,24 @@
  .calendar-weighted .day-water-fill{transform:none;transition:none}
  .calendar-water-legend .calendar-tilt-button{display:none}
 }
+:root:is([data-theme="night"],[data-theme="deep-sea"],[data-theme="dark"]) .day-mode-badge.ongoing{background:#342849;color:#d6bff8;border-color:#5b4580}
+:root:is([data-theme="night"],[data-theme="deep-sea"],[data-theme="dark"]) .day-mode-badge.single{background:#1c3b32;color:#9de2cb;border-color:#2e6656}
+:root:is([data-theme="night"],[data-theme="deep-sea"],[data-theme="dark"]) .task-area-badge[data-area="个人"]{background:#1c3b32;color:#9de2cb}
+:root:is([data-theme="night"],[data-theme="deep-sea"],[data-theme="dark"]) .task-area-badge[data-area="工作"]{background:#1f3552;color:#a9ccf7}
+.day-board-date-nav{display:inline-flex;align-items:center;gap:2px;margin-right:4px}
+.day-board-date-nav .icon-button{width:34px;height:34px}
+.day-board-date-nav .text-button{min-height:32px;padding:4px 8px;font-size:12px}
+.assignment-card{display:flex;flex-direction:column;gap:6px;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-bottom:8px}
+.assignment-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.assignment-card-title{text-align:left;font-size:14px;font-weight:600;line-height:1.45;color:var(--ink);overflow-wrap:anywhere;flex:1;min-width:0}
+.assignment-card-title:hover{color:var(--green)}
+.assignment-card-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:11px;color:var(--muted)}
+.assignment-card-meta time{font-variant-numeric:tabular-nums}
+.assignment-card-actions{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:4px;border-top:1px solid var(--line)}
+.assignment-card-actions .button{min-height:32px;padding:4px 9px;font-size:12px}
+.assignment-card.is-done .assignment-card-title{color:var(--muted);text-decoration:line-through}
+.search-filter-tabs{display:flex;gap:4px;margin-bottom:10px;flex-wrap:wrap}
+.search-filter-tabs button{min-height:32px;padding:4px 10px;border-radius:7px;font-size:12px;color:var(--muted);background:var(--soft)}
+.search-filter-tabs button[aria-pressed="true"]{background:var(--green-soft);color:var(--green);font-weight:650}
+.search-result.is-selected{background:var(--soft)}
+.search-result mark{background:var(--warm-soft);color:var(--ink);border-radius:3px;padding:0 2px}
