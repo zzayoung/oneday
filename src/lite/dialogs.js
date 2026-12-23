@@ -316,6 +316,7 @@ L.openQuickTask=function({date='',parent='',area:initialArea,dayTask=false,allow
  const d=L.dialog({title:dayTask?'新建到 '+(date===today?'今天':date):parent?'添加衍生 / 子任务':'记一件事',body:'<div class="quick-create-card">'+
   (allowCategory&&!dayTask&&!parent?'<div class="segmented" role="group" aria-label="记录类型"><button type="button" class="'+(kind==='task'?'on':'')+'" data-qc-kind="task">事项</button><button type="button" class="'+(kind==='note'?'on':'')+'" data-qc-kind="note">随手记</button><button type="button" data-qc-kind="diagram">画布</button></div>':'')+
   '<input type="text" class="quick-create-title" data-qc-title placeholder="'+(kind==='note'?'写下一句想法或资料…':'这件事是什么？回车直接记下')+'" maxlength="300" autofocus>'+
+  '<section class="qc-matches" data-qc-matches aria-label="相似任务" hidden></section>'+
   '<div class="quick-create-pills" data-qc-task-only>'+
    '<div class="segmented" role="group" aria-label="安排"><button type="button" data-qc-date="'+today+'">今天</button><button type="button" data-qc-date="'+tomorrow+'">明天</button><button type="button" data-qc-date="">暂不排期</button></div>'+
    (hasArea?'<div class="segmented" role="group" aria-label="归属"><button type="button" data-qc-area="工作">工作</button><button type="button" data-qc-area="个人">个人</button><button type="button" data-qc-area="">未分</button></div>':'')+
@@ -330,7 +331,56 @@ L.openQuickTask=function({date='',parent='',area:initialArea,dayTask=false,allow
   '<textarea class="input" rows="4" data-qc-note-body placeholder="详细内容…" hidden></textarea>'+
  '</div>',footer:'<button type="button" class="button outline push-left" data-qc-save-open>记下并写脉络</button><button type="button" class="button primary" data-qc-save>记下</button>',onMount:d=>{
   const titleInput=d.q('[data-qc-title]'),stepsInput=d.q('[data-qc-steps]'),noteBody=d.q('[data-qc-note-body]');
+  const matches=d.q('[data-qc-matches]');
+  let matchTimer;
+  function showMatches(){
+   clearTimeout(matchTimer);
+   const rows=kind==='task'?C.similarTasks(L.tasks(),titleInput.value,area):[];
+   matches.hidden=!rows.length;
+   if(!rows.length)return;
+   const target=assignDate||today;
+   matches.innerHTML='<div class="qc-caption" role="status">相似任务 · '+rows.length+'　仍可直接新建</div>'+rows.map(t=>{
+    const status=t['任务状态'],closed=C.terminal(status),ongoing=C.taskDayMode(t)==='ongoing';
+    const scheduled=C.assignedDay(t,today)||C.day(t['计划开始时间']);
+    const already=C.activeAssignedDays(t).includes(target)||C.onDay(t,target);
+    const when=closed?C.completedDay(t):scheduled||'未安排';
+    const info=[t['任务归属'],L.statusLabel(status),!closed&&ongoing?'持续':'',when].filter(Boolean).join(' · ');
+    const label=(scheduled&&!ongoing?'移到':'加入')+(target===today?'今天':target.slice(5));
+    return '<div class="qc-match" data-match-id="'+E(C.id(t))+'">'+
+     '<button type="button" class="qc-open" data-match="open"><strong>'+E(t['任务标题'])+'</strong><small>'+E(info)+'</small></button>'+
+     (!closed&&L.dayPlanningEnabled?.()?'<button type="button" class="button" data-match="'+(already?'progress':'assign')+'">'+(already?'记推进':label)+'</button>':'')+
+     '</div>';
+   }).join('');
+  }
+  function queueMatches(){
+   clearTimeout(matchTimer);
+   matchTimer=setTimeout(()=>{if(d.element.isConnected)showMatches();},180);
+  }
+  titleInput.addEventListener('compositionstart',()=>clearTimeout(matchTimer));
+  titleInput.addEventListener('compositionend',queueMatches);
+  titleInput.addEventListener('input',e=>{if(!e.isComposing)queueMatches();});
+  matches.addEventListener('click',e=>{
+   const btn=e.target.closest('[data-match]');
+   if(!btn)return;
+   const id=btn.closest('[data-match-id]').dataset.matchId;
+   L.run(async()=>{
+    const task=L.find(id);
+    if(!task||task['回收站'])return showMatches();
+    if(btn.dataset.match==='open')return L.openTask(id);
+    if(btn.dataset.match==='progress')return L.openProgress(id,today);
+    const target=assignDate||today;
+    const old=C.assignedDay(task,today)||C.day(task['计划开始时间']);
+    if(old&&old!==target&&C.taskDayMode(task)!=='ongoing'&&
+     !await L.confirm('移动已有任务','将「'+task['任务标题']+'」从 '+old+' 移到 '+target+'？','确认移动'))return;
+    if(stepsInput.value.trim()&&!await L.confirm('使用已有任务','本次填写的新步骤不会合并到旧任务，继续安排吗？','继续安排'))return;
+    if(await L.assignTaskDay(id,target,{moveTimed:true})){
+     await d.close(true);
+     L.toast('已安排到 '+target,{label:'记推进',run:()=>L.openProgress(id,today)});
+    }
+   },btn);
+  });
   const paint=()=>{
+   showMatches();
    const isNote=kind==='note';
    d.qa('[data-qc-kind]').forEach(b=>b.classList.toggle('on',b.dataset.qcKind===kind));
    d.qa('[data-qc-task-only]').forEach(el=>el.hidden=isNote);

@@ -112,3 +112,11 @@ button.ol-tag-date:hover{background:var(--green-soft);color:var(--green)}
  .ol-result-row,.ol-inline-pop{margin-left:24px}
  .ol-root{padding:10px}
 }
+
+.qc-matches{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:0 10px;min-width:0}
+.qc-caption{font-size:13px;color:var(--muted);padding:8px 0}
+.qc-match{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line)}
+.qc-open{min-width:0;flex:1;text-align:left;background:transparent;color:var(--ink);padding:8px 0;border:0;cursor:pointer}
+.qc-open strong,.qc-open small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.qc-open small{font-size:13px;color:var(--muted);margin-top:3px}
+.qc-match .button{min-height:44px;flex:none;padding:5px 9px;font-size:14px}

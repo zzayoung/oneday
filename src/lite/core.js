@@ -259,5 +259,30 @@ function toggleCheck(s,line){let a=s.split('\n');if(a[line])a[line]=a[line].repl
 function plain(s){return String(s||'').replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[#*_`~>|]/g,'').replace(/\[[ xX]\]/g,'').replace(/\s+/g,' ').trim();}
 function taskTitle(markdown){return String(markdown||'').trimStart().split(/\r?\n/,1)[0].replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+(?:\[[ xX]\]\s*)?|\d+[.)]\s+)/,'').replace(/!?\[([^\]]*)\]\([^)]*\)/g,'$1').replace(/\*\*([^*]+)\*\*|__([^_]+)__|~~([^~]+)~~|`([^`]+)`|\*([^*]+)\*/g,(_,a,b,c,d,e)=>a||b||c||d||e).trim().slice(0,300);}
 function taskContent(task){const title=String(task?.['任务标题']||''),body=String(task?.['任务详情']??task?.['任务描述']??'');return /^<!--oneday-diagram:\d+-->/.test(body)||!body.trim()?title:!title.trim()||taskTitle(body)===title.trim()?body:title+'\n\n'+body;}
-return {...B,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,reviewOf,requestSource,isRequest,nextStep,suggestStep,weeklyDecision,progressNotes,editProgress,wasAssigned,dayOutcome,recentStart,recovery,latestTimedDays,progressDays,completedDay,taskState,taskDayMode,activeAssignedDays,assignedDay,isTaskBacklog,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
+// 相邻字对可以匹配调换顺序的短语，保留编号以区分不同批次。
+function similarTasks(rows,title,area=''){
+ const clean=s=>s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+ const pairs=s=>new Set(Array.from(s.slice(1),(_,i)=>s.slice(i,i+2)));
+ const query=clean(title);
+ if(query.length<2)return [];
+ const words=pairs(query),matches=[];
+ for(const task of rows){
+  if(task['回收站'])continue;
+  const name=clean(task['任务标题']||'');
+  if(name.length<2)continue;
+  const exact=name===query,contains=name.includes(query)||query.includes(name);
+  let score=exact?1:0;
+  if(!exact){
+   const other=pairs(name);
+   let common=0;
+   for(const word of other)if(words.has(word))common++;
+   score=2*common/(words.size+other.size);
+   if(!contains&&(common<2||score<.48))continue;
+   if(contains)score=Math.max(score,.55);
+  }
+  matches.push({task,score,closed:terminal(task['任务状态']),sameArea:!!area&&task['任务归属']===area});
+ }
+ return matches.sort((a,b)=>a.closed-b.closed||b.score-a.score||b.sameArea-a.sameArea).slice(0,3).map(m=>m.task);
+}
+return {...B,similarTasks,STATUS,LABEL,id,esc,stamp,terminal,day,localDay,merge,taskTime,summary,weekDays,monthDays,shiftMonth,onDay,dayLane,reviewOf,requestSource,isRequest,nextStep,suggestStep,weeklyDecision,progressNotes,editProgress,wasAssigned,dayOutcome,recentStart,recovery,latestTimedDays,progressDays,completedDay,taskState,taskDayMode,activeAssignedDays,assignedDay,isTaskBacklog,deadlineDay,movePlan,planMinute,snapMinute,timelineRange,taskEstimateMinutes,isParallel,timelineLayout,timelineConflicts,timelinePlan,scheduleScope,schedulePlan,reorder,calendarLabel,timelineMove,timelineResize,timelinePatch,duration,clock,toLocal,fromLocal,validateInterval,markdown,toggleCheck,plain,taskTitle,taskContent};
 });

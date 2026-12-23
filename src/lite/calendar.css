@@ -243,3 +243,6 @@
 .search-filter-tabs button[aria-pressed="true"]{background:var(--green-soft);color:var(--green);font-weight:650}
 .search-result.is-selected{background:var(--soft)}
 .search-result mark{background:var(--warm-soft);color:var(--ink);border-radius:3px;padding:0 2px}
+
+/* 对话框或任务详情覆盖月历时，暂停背后的持续动画。 */
+body:has(.dialog-backdrop,.sheet-backdrop) .calendar-particle{animation-play-state:paused}
