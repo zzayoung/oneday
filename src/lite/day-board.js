@@ -132,6 +132,7 @@ L.openDayBoard=function(date,{scrollTop=0,resultsTop=0,focusId='',priority='',qu
     if(!drag)return;
     drag.ghost?.remove();drag.target?.classList.remove('day-sort-target');drag=null;board.classList.remove('day-dragging','day-drop-active');
    };
+   const deleteButton=id=>'<button type="button" class="icon-button day-delete" data-day-action="delete" data-id="'+E(id)+'" aria-label="删除任务" title="删除任务">'+icon('trash',16)+'</button>';
    const button=(action,label,id)=>'<button class="button" data-day-action="'+action+'" data-id="'+E(id)+'">'+label+'</button>';
    const priorityBadge=task=>{
     const priority=task['优先级']==='紧急'?'高':task['优先级'];
@@ -245,7 +246,7 @@ L.openDayBoard=function(date,{scrollTop=0,resultsTop=0,focusId='',priority='',qu
       if(isToday)actions+=recorded?button('edit-progress','补一句',id):button('progress','推进了',id);
       if(date<=now)actions+=button('done',past?'当天完成':'完成',id);
      }
-     if(sorting)actions=rankButtons;
+     actions=sorting?rankButtons:actions+deleteButton(id);
      const last=didWork?(recorded?date:''):info.last;
      const snippet=outlineSnippet(task);
      return '<div class="day-board-card'+(focus?' focus-now':'')+'"'+(!didWork?' data-day-planned="'+E(id)+'"':'')+'>'+
@@ -288,7 +289,7 @@ L.openDayBoard=function(date,{scrollTop=0,resultsTop=0,focusId='',priority='',qu
       return '<div class="day-board-card day-backlog-card" data-pick-priority="'+E(task['优先级']==='紧急'?'高':task['优先级']||'')+'" data-pick-title="'+E(String(task['任务标题']||'').toLocaleLowerCase())+'"'+(draggable?' data-day-draggable="'+E(id)+'"':'')+'>'+
        (draggable?'<button type="button" class="day-drag-handle icon-button" data-day-handle data-day-action="assign" data-id="'+E(id)+'" aria-label="拖动或点击安排 '+E(task['任务标题'])+'">'+icon('grip',17)+'</button>':'')+
        '<div class="day-board-card-title"><button class="day-board-name" data-day-action="open" data-id="'+E(id)+'">'+E(task['任务标题'])+'</button>'+(hint?'<small class="day-backlog-hint muted" title="'+E(hint)+'">'+E(hint)+'</small>':'')+(outlineSnippet(task)||L.lastStep(task,last))+'</div>'+
-       '<div class="day-board-card-actions">'+action+'</div></div>';
+       '<div class="day-board-card-actions">'+action+deleteButton(id)+'</div></div>';
      }).join('')+'</section>';
     }).join('')+'<p class="hint" data-day-empty role="status"></p>';
     filter();results.scrollTop=listPosition;
@@ -412,6 +413,7 @@ L.openDayBoard=function(date,{scrollTop=0,resultsTop=0,focusId='',priority='',qu
     if(review&&review.dataset.ref!=='open')return L.handleReviewClick(review);
     const b=review||e.target.closest('[data-day-action]');if(!b||skipClick)return;
     const action=b.dataset.dayAction||b.dataset.ref,id=b.dataset.id;
+    if(action==='delete')return L.run(()=>L.deleteTask(id),b);
     if(action==='detail'){detailId=detailId===id?'':id;paint();return;}
     if(action==='step')return L.openNextStep(id);
     if(action==='jump-step'){

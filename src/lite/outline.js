@@ -719,7 +719,12 @@ function mount(host,{title='',value='',readOnly=false,onChange=()=>{},onActivity
    model=parsed;if(!model.nodes.length&&!readOnly)model.nodes.push({id:uid(),depth:0,status:'todo',text:'',people:[],date:'',result:'',spawned:null,collapsed:false});
    render();
   },
-  setReadOnly(v){readOnly=!!v;render();},
+  setReadOnly(v){
+   // 保存状态通知也会同步只读标志，避免重建正在输入的文本框。
+   if(readOnly===!!v)return;
+   readOnly=!!v;
+   render();
+  },
   flush(){return serialize(model);},
   whenReady:()=>Promise.resolve(serialize(model)),
   focus(){const first=model.nodes[0];if(first)focusRow(first.id,true);},
